@@ -74,7 +74,8 @@ public final class CoachService {
         let decoder = JSONDecoder()
 
         do {
-            for try await lineData in api.stream(
+            // `APIClient` is an actor — hop with `await` before iterating the stream.
+            for try await lineData in await api.stream(
                 CoachAPI.chat(message: trimmed, history: historyDTOs, context: ricoContext, stream: true)
             ) {
                 guard let event = try? decoder.decode(CoachStreamEventDTO.self, from: lineData) else { continue }
