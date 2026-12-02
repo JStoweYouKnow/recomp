@@ -37,10 +37,11 @@ struct GroupsView: View {
                 default: myGroupsList
                 }
             }
+            .background(Color.recompBackground.ignoresSafeArea())
             .navigationTitle("Groups")
             .toolbar {
                 if let onDone {
-                    ToolbarItem(placement: .cancellationAction) {
+                    ToolbarItem(placement: .topBarLeading) {
                         Button("Done", action: onDone)
                     }
                 }
@@ -62,7 +63,10 @@ struct GroupsView: View {
                         }
                     } label: {
                         Image(systemName: "plus.circle.fill")
+                            .frame(minWidth: 44, minHeight: 44)
+                            .contentShape(Rectangle())
                     }
+                    .accessibilityLabel("Group actions")
                 }
             }
             .sheet(isPresented: $showJoinByCode) {
@@ -102,11 +106,16 @@ struct GroupsView: View {
     private var myGroupsList: some View {
         Group {
             if let fetchError {
-                VStack(spacing: 8) {
-                    Image(systemName: "exclamationmark.triangle").foregroundStyle(Color.appError)
-                    Text(fetchError).font(.caption).foregroundStyle(Color.appError).multilineTextAlignment(.center)
-                }
-                .padding()
+                AsyncStateView(kind: .error(message: fetchError, retryTitle: "Try Again") {
+                    Task {
+                        do {
+                            try await groupService.fetchMyGroups()
+                            self.fetchError = nil
+                        } catch {
+                            self.fetchError = error.localizedDescription
+                        }
+                    }
+                })
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else if groupService.myGroups.isEmpty {
                 EmptyStateView(
@@ -131,7 +140,10 @@ struct GroupsView: View {
                             Image(systemName: "chevron.right")
                                 .foregroundStyle(.secondary)
                         }
+                        .frame(minHeight: 44)
                     }
+                    .accessibilityLabel("\(membership.groupName), \(membership.role.rawValue)")
+                    .accessibilityHint("Opens group")
                 }
                 .listStyle(.plain)
             }

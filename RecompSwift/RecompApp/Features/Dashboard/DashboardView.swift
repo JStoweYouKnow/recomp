@@ -5,6 +5,7 @@ import RefactorKit
 struct DashboardView: View {
     @Environment(\.modelContext) private var context
     @Environment(AuthService.self) private var auth
+    @Environment(AppCoordinator.self) private var coordinator
     @Environment(\.syncEngine) private var syncEngine
     @State private var mealService = MealService()
     @State private var planService = PlanService()
@@ -283,41 +284,52 @@ struct DashboardView: View {
     private var todaysPlanSection: some View {
         Group {
             if let workout = planService.todaysWorkout(plan: currentPlan) {
-                HStack(spacing: 14) {
-                    ZStack {
-                        RoundedRectangle(cornerRadius: 12)
-                            .fill(LinearGradient.appAccentGradient)
-                            .frame(width: 48, height: 48)
-                        Image(systemName: "dumbbell.fill")
-                            .font(.title3.weight(.semibold))
-                            .foregroundStyle(.white)
+                Button {
+                    coordinator.navigate(to: .workouts)
+                } label: {
+                    HStack(spacing: 14) {
+                        ZStack {
+                            RoundedRectangle(cornerRadius: 12)
+                                .fill(LinearGradient.appAccentGradient)
+                                .frame(width: 48, height: 48)
+                            Image(systemName: "dumbbell.fill")
+                                .font(.title3.weight(.semibold))
+                                .foregroundStyle(.white)
+                                .accessibilityHidden(true)
+                        }
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text("TODAY'S WORKOUT")
+                                .font(.system(size: 10, weight: .semibold))
+                                .foregroundStyle(Color.appAccent)
+                                .tracking(1)
+                            Text(workout.day)
+                                .font(.headline)
+                                .foregroundStyle(.primary)
+                            Text(workout.focus)
+                                .font(.subheadline)
+                                .foregroundStyle(.secondary)
+                        }
+                        Spacer()
+                        VStack(alignment: .trailing, spacing: 2) {
+                            Text("\(workout.exerciseSlotCount)")
+                                .font(.system(.title2, design: .rounded, weight: .black))
+                                .foregroundStyle(Color.appAccent)
+                            Text("exercises")
+                                .font(.caption2)
+                                .foregroundStyle(.secondary)
+                        }
+                        Image(systemName: "chevron.right")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(.tertiary)
                             .accessibilityHidden(true)
                     }
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text("TODAY'S WORKOUT")
-                            .font(.system(size: 10, weight: .semibold))
-                            .foregroundStyle(Color.appAccent)
-                            .tracking(1)
-                        Text(workout.day)
-                            .font(.headline)
-                        Text(workout.focus)
-                            .font(.subheadline)
-                            .foregroundStyle(.secondary)
-                    }
-                    Spacer()
-                    VStack(alignment: .trailing, spacing: 2) {
-                        Text("\(workout.exerciseSlotCount)")
-                            .font(.system(.title2, design: .rounded, weight: .black))
-                            .foregroundStyle(Color.appAccent)
-                        Text("exercises")
-                            .font(.caption2)
-                            .foregroundStyle(.secondary)
-                    }
+                    .padding(14)
+                    .frame(minHeight: 44)
+                    .cardSurface(cornerRadius: 18, borderColor: Color.appAccent.opacity(0.2))
                 }
-                .padding(14)
-                .cardSurface(cornerRadius: 18, borderColor: Color.appAccent.opacity(0.2))
-                .accessibilityElement(children: .combine)
+                .buttonStyle(.plain)
                 .accessibilityLabel("Today's workout: \(workout.day), \(workout.focus), \(workout.exerciseSlotCount) exercises")
+                .accessibilityHint("Opens Workouts")
             }
         }
         .padding(.horizontal)
@@ -471,6 +483,9 @@ struct CalorieBudgetCard: View {
     var baseCalories: Int? = nil
     var activityAdjustment: Int = 0
 
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
     private var remaining: Int { max(target - consumed, 0) }
     private var isOver: Bool { consumed > target }
     private var progress: Double { min(Double(consumed) / Double(max(target, 1)), 1.0) }
@@ -478,29 +493,18 @@ struct CalorieBudgetCard: View {
 
     var body: some View {
         VStack(spacing: 10) {
-            HStack(alignment: .firstTextBaseline) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(isOver ? "Over Budget" : "Remaining")
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(isOver ? Color.appError : Color.secondary)
-                        .textCase(.uppercase)
-                        .tracking(0.5)
-                    Text(isOver ? "+\(consumed - target)" : "\(remaining)")
-                        .font(.system(size: 42, weight: .black, design: .rounded))
-                        .monospacedDigit()
-                        .foregroundStyle(isOver ? Color.appError : Color.primary)
-                        .contentTransition(.numericText())
-                }
-                Spacer()
-                VStack(alignment: .trailing, spacing: 4) {
-                    Text("\(pctConsumed)%")
-                        .font(.system(.title3, design: .rounded, weight: .bold))
-                        .monospacedDigit()
-                        .foregroundStyle(progress > 0.9 ? Color.appWarm : Color.appAccent)
-                    Text("\(consumed) / \(target) kcal")
-                        .font(.caption)
-                        .monospacedDigit()
-                        .foregroundStyle(.secondary)
+            Group {
+                if dynamicTypeSize.isAccessibilitySize {
+                    VStack(alignment: .leading, spacing: 8) {
+                        remainingBlock
+                        consumedBlock
+                    }
+                } else {
+                    HStack(alignment: .firstTextBaseline) {
+                        remainingBlock
+                        Spacer()
+                        consumedBlock
+                    }
                 }
             }
 
@@ -519,10 +523,11 @@ struct CalorieBudgetCard: View {
                     RoundedRectangle(cornerRadius: 8)
                         .fill(progress > 0.9 ? LinearGradient.appWarningGradient : LinearGradient.appAccentGradient)
                         .frame(width: geo.size.width * progress)
-                        .animation(.spring(duration: 0.5), value: progress)
+                        .animation(reduceMotion ? nil : .spring(duration: 0.5), value: progress)
                 }
             }
             .frame(height: 16)
+            .accessibilityHidden(true)
         }
         .padding(16)
         .cardSurface(
@@ -536,5 +541,37 @@ struct CalorieBudgetCard: View {
             ? "Over budget by \(consumed - target) calories. \(consumed) of \(target) consumed."
             : "\(remaining) calories remaining. \(consumed) of \(target) consumed, \(pctConsumed) percent."
         )
+    }
+
+    private var remainingBlock: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(isOver ? "Over Budget" : "Remaining")
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(isOver ? Color.appError : Color.secondary)
+                .textCase(.uppercase)
+                .tracking(0.5)
+            Text(isOver ? "+\(consumed - target)" : "\(remaining)")
+                .font(dynamicTypeSize.isAccessibilitySize
+                      ? .largeTitle.weight(.black)
+                      : .system(size: 42, weight: .black, design: .rounded))
+                .monospacedDigit()
+                .foregroundStyle(isOver ? Color.appError : Color.primary)
+                .contentTransition(.numericText())
+                .minimumScaleFactor(0.7)
+                .lineLimit(1)
+        }
+    }
+
+    private var consumedBlock: some View {
+        VStack(alignment: dynamicTypeSize.isAccessibilitySize ? .leading : .trailing, spacing: 4) {
+            Text("\(pctConsumed)%")
+                .font(.system(.title3, design: .rounded, weight: .bold))
+                .monospacedDigit()
+                .foregroundStyle(progress > 0.9 ? Color.appWarm : Color.appAccent)
+            Text("\(consumed) / \(target) kcal")
+                .font(.caption)
+                .monospacedDigit()
+                .foregroundStyle(.secondary)
+        }
     }
 }

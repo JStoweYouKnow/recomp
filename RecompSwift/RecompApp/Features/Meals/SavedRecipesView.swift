@@ -12,7 +12,9 @@ struct SavedRecipesView: View {
     @State private var urlInput = ""
     @State private var suggestions: [ScoredRecipeSuggestion] = []
     @State private var statusMessage: String?
-    @State private var isBusy = false
+    @State private var errorMessage: String?
+    @State private var isSavingURL = false
+    @State private var isRanking = false
 
     var body: some View {
         List {
@@ -21,20 +23,38 @@ struct SavedRecipesView: View {
                     .textInputAutocapitalization(.never)
                     .keyboardType(.URL)
                     .autocorrectionDisabled()
-                Button(isBusy ? "Saving…" : "Save recipe") {
+                Button(isSavingURL ? "Saving…" : "Save recipe") {
                     Task { await saveURL() }
                 }
-                .disabled(isBusy || urlInput.trimmingCharacters(in: .whitespaces).isEmpty)
+                .disabled(isSavingURL || urlInput.trimmingCharacters(in: .whitespaces).isEmpty)
+                .frame(minHeight: 44)
             }
 
             Section {
-                Button(isBusy ? "Ranking…" : "Ask Ref what to cook") {
+                Button(isRanking ? "Ranking…" : "Ask Ref what to cook") {
                     Task { await fetchSuggestions() }
                 }
-                .disabled(isBusy)
+                .disabled(isRanking)
+                .frame(minHeight: 44)
             }
 
-            if let statusMessage {
+            if let errorMessage {
+                Section {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text(errorMessage)
+                            .font(.footnote)
+                            .foregroundStyle(Color.appError)
+                        Button("Try Again") {
+                            if !urlInput.trimmingCharacters(in: .whitespaces).isEmpty {
+                                Task { await saveURL() }
+                            } else {
+                                Task { await fetchSuggestions() }
+                            }
+                        }
+                        .frame(minHeight: 44)
+                    }
+                }
+            } else if let statusMessage {
                 Section {
                     Text(statusMessage)
                         .font(.footnote)
@@ -56,6 +76,7 @@ struct SavedRecipesView: View {
                             if let link = s.recipeUrl, let u = URL(string: link) {
                                 Link("Open recipe", destination: u)
                                     .font(.caption)
+                                    .frame(minHeight: 44)
                             }
                         }
                     }
@@ -103,9 +124,10 @@ struct SavedRecipesView: View {
     private func saveURL() async {
         let trimmed = urlInput.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return }
-        isBusy = true
+        isSavingURL = true
         statusMessage = nil
-        defer { isBusy = false }
+        errorMessage = nil
+        defer { isSavingURL = false }
         do {
             let response = try await mealService.saveRecipeFromUrl(trimmed)
             let dto = response.recipe
@@ -131,14 +153,15 @@ struct SavedRecipesView: View {
                 await engine.scheduleSync()
             }
         } catch {
-            statusMessage = "Could not save recipe"
+            errorMessage = Self.userFacing(error, fallback: "Could not save recipe")
         }
     }
 
     private func fetchSuggestions() async {
-        isBusy = true
+        isRanking = true
         statusMessage = nil
-        defer { isBusy = false }
+        errorMessage = nil
+        defer { isRanking = false }
         let consumed = mealService.todaysMacros(context: context)
         let targets = planService.targets(for: Date(), context: context)
         let profile = (try? context.fetch(FetchDescriptor<UserProfile>()))?.first
@@ -155,7 +178,7 @@ struct SavedRecipesView: View {
                 statusMessage = "No strong matches — save more recipes first."
             }
         } catch {
-            statusMessage = "Could not load suggestions"
+            errorMessage = Self.userFacing(error, fallback: "Could not load suggestions")
             suggestions = []
         }
     }
@@ -168,5 +191,19 @@ struct SavedRecipesView: View {
         if let engine = syncEngine {
             Task { await engine.scheduleSync() }
         }
+    }
+
+    private static func userFacing(_ error: Error, fallback: String) -> String {
+        if let api = error as? APIError {
+            if api.isConnectivityFailure {
+                return "You're offline — reconnect and try again."
+            }
+            return api.errorDescription ?? fallback
+        }
+        if let url = error as? URLError,
+           url.code == .notConnectedToInternet || url.code == .timedOut {
+            return "You're offline — reconnect and try again."
+        }
+        return (error as? LocalizedError)?.errorDescription ?? fallback
     }
 }

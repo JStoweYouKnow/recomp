@@ -11,7 +11,29 @@ final class AddMealViewModel {
     private let mealService = MealService()
 
     var analysisResults: [SuggestedMeal] = []
-    var isAnalyzing = false
+
+    /// Per-mode loading so Photo analyzing doesn't disable Voice Parse, etc.
+    var isAnalyzingPhoto = false
+    var isAnalyzingMenu = false
+    var isAnalyzingReceipt = false
+    var isLookingUpNutrition = false
+    var isParsingRecipe = false
+    var isParsingVoice = false
+    var isFetchingSuggestions = false
+
+    /// Any capture mode currently in flight (toolbar / shared busy indicators).
+    var isBusy: Bool {
+        isAnalyzingPhoto
+            || isAnalyzingMenu
+            || isAnalyzingReceipt
+            || isLookingUpNutrition
+            || isParsingRecipe
+            || isParsingVoice
+            || isFetchingSuggestions
+    }
+
+    /// Legacy alias used by older call sites that only need "something is running".
+    var isAnalyzing: Bool { isBusy }
 
     var voiceParseError: String?
     var recipeParseError: String?
@@ -21,27 +43,32 @@ final class AddMealViewModel {
     var receiptScanError: String?
     var photoParseError: String?
 
-    func analyzePhoto(data: Data) async {
-        isAnalyzing = true
-        photoParseError = nil
-        do {
-            analysisResults = try await mealService.analyzePhoto(imageData: data)
-        } catch {
-            analysisResults = []
-            photoParseError = error.localizedDescription
-        }
-        isAnalyzing = false
-    }
-
     /// Ranked menu items from the last menu scan (separate from `analysisResults` so they
     /// can carry "macro approved" badges and one-tap logging).
     var menuPicks: [MenuPick] = []
     var menuRestaurant: String?
 
+    func analyzePhoto(data: Data) async {
+        isAnalyzingPhoto = true
+        photoParseError = nil
+        defer { isAnalyzingPhoto = false }
+        do {
+            analysisResults = try await mealService.analyzePhoto(imageData: data)
+            if analysisResults.isEmpty {
+                photoParseError = "Couldn't identify food in that photo. Try a clearer shot."
+            }
+        } catch {
+            analysisResults = []
+            photoParseError = Self.userFacing(error, fallback: "Photo analysis failed")
+        }
+    }
+
     func analyzeMenu(data: Data, remaining: Macros?, date: String) async {
-        isAnalyzing = true
+        isAnalyzingMenu = true
         menuPicks = []
         menuRestaurant = nil
+        menuScanError = nil
+        defer { isAnalyzingMenu = false }
         do {
             let response = try await mealService.analyzeMenu(imageData: data, remaining: remaining, date: date)
             menuPicks = response.items
@@ -50,51 +77,55 @@ final class AddMealViewModel {
                 menuScanError = "Couldn't read any menu items. Try a clearer screenshot."
             }
         } catch {
-            menuScanError = error.localizedDescription
+            menuScanError = Self.userFacing(error, fallback: "Menu scan failed")
         }
-        isAnalyzing = false
     }
 
     func analyzeReceipt(data: Data) async {
-        isAnalyzing = true
+        isAnalyzingReceipt = true
+        receiptScanError = nil
+        defer { isAnalyzingReceipt = false }
         do {
             analysisResults = try await mealService.analyzeReceipt(imageData: data)
+            if analysisResults.isEmpty {
+                receiptScanError = "Couldn't read items from that receipt."
+            }
         } catch {
             analysisResults = []
-            receiptScanError = error.localizedDescription
+            receiptScanError = Self.userFacing(error, fallback: "Receipt scan failed")
         }
-        isAnalyzing = false
     }
 
     /// Returns the looked-up nutrition so the view can populate its macro fields; `nil` on error.
     func lookupNutrition(query: String) async -> NutritionLookupResponse? {
-        isAnalyzing = true
-        defer { isAnalyzing = false }
+        isLookingUpNutrition = true
+        foodSearchError = nil
+        defer { isLookingUpNutrition = false }
         do {
             return try await mealService.lookupNutrition(query: query)
         } catch {
-            foodSearchError = error.localizedDescription
+            foodSearchError = Self.userFacing(error, fallback: "Nutrition lookup failed")
             return nil
         }
     }
 
     /// Returns the parsed recipe so the view can populate its macro fields; `nil` on error.
     func parseRecipe(url: String) async -> RecipeParseResponse? {
-        isAnalyzing = true
+        isParsingRecipe = true
         recipeParseError = nil
-        defer { isAnalyzing = false }
+        defer { isParsingRecipe = false }
         do {
             return try await mealService.parseRecipeUrl(url)
         } catch {
-            recipeParseError = error.localizedDescription
+            recipeParseError = Self.userFacing(error, fallback: "Couldn't parse that recipe")
             return nil
         }
     }
 
     func parseVoiceTranscript(_ transcript: String) async {
         voiceParseError = nil
-        isAnalyzing = true
-        defer { isAnalyzing = false }
+        isParsingVoice = true
+        defer { isParsingVoice = false }
         do {
             let meals = try await mealService.parseVoiceMeals(transcript: transcript)
             analysisResults = meals
@@ -103,18 +134,32 @@ final class AddMealViewModel {
             }
         } catch {
             analysisResults = []
-            voiceParseError = error.localizedDescription
+            voiceParseError = Self.userFacing(error, fallback: "Couldn't parse that transcript")
         }
     }
 
     func fetchSuggestions(profile: UserProfileDTO, date: String) async {
-        isAnalyzing = true
+        isFetchingSuggestions = true
+        suggestError = nil
+        defer { isFetchingSuggestions = false }
         do {
             try await mealService.fetchSuggestions(profile: profile, date: date)
             analysisResults = mealService.suggestions
         } catch {
-            suggestError = error.localizedDescription
+            suggestError = Self.userFacing(error, fallback: "Couldn't load suggestions")
         }
-        isAnalyzing = false
+    }
+
+    private static func userFacing(_ error: Error, fallback: String) -> String {
+        if let api = error as? APIError {
+            if api.isConnectivityFailure {
+                return "You're offline — reconnect and try again."
+            }
+            return api.errorDescription ?? fallback
+        }
+        if let url = error as? URLError, url.code == .notConnectedToInternet || url.code == .timedOut {
+            return "You're offline — reconnect and try again."
+        }
+        return (error as? LocalizedError)?.errorDescription ?? fallback
     }
 }

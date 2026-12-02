@@ -1,29 +1,40 @@
 import SwiftUI
 
 struct ConfettiView: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var particles: [ConfettiParticle] = []
     @State private var isAnimating = false
 
     let colors: [Color] = [.appAccent, .appSage, .appWarm, .appTerracotta, .appSlate, .appSuccess]
 
     var body: some View {
-        GeometryReader { geo in
-            ZStack {
-                ForEach(particles) { particle in
-                    Circle()
-                        .fill(particle.color)
-                        .frame(width: particle.size, height: particle.size)
-                        .position(
-                            x: particle.x,
-                            y: isAnimating ? geo.size.height + 20 : particle.y
-                        )
-                        .opacity(isAnimating ? 0 : 1)
-                        .rotationEffect(.degrees(isAnimating ? particle.rotation : 0))
+        Group {
+            if reduceMotion {
+                // Static success flash instead of particles when Reduce Motion is on.
+                Color.appAccent.opacity(0.12)
+                    .ignoresSafeArea()
+                    .transition(.opacity)
+            } else {
+                GeometryReader { geo in
+                    ZStack {
+                        ForEach(particles) { particle in
+                            Circle()
+                                .fill(particle.color)
+                                .frame(width: particle.size, height: particle.size)
+                                .position(
+                                    x: particle.x,
+                                    y: isAnimating ? geo.size.height + 20 : particle.y
+                                )
+                                .opacity(isAnimating ? 0 : 1)
+                                .rotationEffect(.degrees(isAnimating ? particle.rotation : 0))
+                        }
+                    }
                 }
+                .onAppear { burst() }
             }
         }
         .allowsHitTesting(false)
-        .onAppear { burst() }
+        .accessibilityHidden(true)
     }
 
     private func burst() {

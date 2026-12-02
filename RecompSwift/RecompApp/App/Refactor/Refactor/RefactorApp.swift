@@ -116,6 +116,7 @@ struct RootView: View {
 
     @AppStorage("appColorScheme") private var colorSchemePref: String = AppColorScheme.system.rawValue
     @AppStorage("aiCoachConsentGiven") private var aiConsentGiven = false
+    @AppStorage("aiCoachConsentDeclined") private var aiConsentDeclined = false
 
     @State private var showPaywall = false
     @State private var showAIConsentOnboarding = false
@@ -176,7 +177,7 @@ struct RootView: View {
                     context: modelContext,
                     profileWeightLbs: auth.currentUser?.weight
                 )
-                if !auth.isDemo && !aiConsentGiven {
+                if shouldPromptAIConsent {
                     showAIConsentOnboarding = true
                 }
                 scheduleStartupSync()
@@ -188,7 +189,7 @@ struct RootView: View {
             if isAuthenticated {
                 subscriptions.proAccessOverride = auth.currentUser?.proAccess == true
                 showPaywallIfNeeded()
-                if !auth.isDemo && !aiConsentGiven {
+                if shouldPromptAIConsent {
                     showAIConsentOnboarding = true
                 }
                 scheduleStartupSync()
@@ -285,10 +286,15 @@ struct RootView: View {
                         AIConsentView(
                             onAccept: {
                                 aiConsentGiven = true
+                                aiConsentDeclined = false
                                 showAIConsentOnboarding = false
                             },
-                            onDecline: { showAIConsentOnboarding = false }
+                            onDecline: {
+                                aiConsentDeclined = true
+                                showAIConsentOnboarding = false
+                            }
                         )
+                        .interactiveDismissDisabled()
                     }
                     .sheet(isPresented: $showPaywall) {
                         PaywallView()
@@ -323,6 +329,11 @@ struct RootView: View {
         await LaunchTiming.waitOutRemainder(since: launchedAt)
         guard !Task.isCancelled else { return }
         isLaunching = false
+    }
+
+    /// Prompt once until Accept or an explicit decline is stored.
+    private var shouldPromptAIConsent: Bool {
+        !auth.isDemo && !aiConsentGiven && !aiConsentDeclined
     }
 
     private func showPaywallIfNeeded() {
@@ -383,6 +394,7 @@ struct RootView: View {
 /// observers into one modifier so `RootView.body` stays small enough for the type-checker.
 private struct RootFeedbackOverlay: ViewModifier {
     @Environment(ToastManager.self) private var toastManager
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var showConfetti = false
 
     func body(content: Content) -> some View {
@@ -409,9 +421,16 @@ private struct RootFeedbackOverlay: ViewModifier {
                 Task { @MainActor in
                     await Task.yield()
                     Haptics.success()
-                    withAnimation(.easeIn(duration: 0.2)) { showConfetti = true }
-                    try? await Task.sleep(for: .seconds(2.2))
-                    withAnimation(.easeOut(duration: 0.4)) { showConfetti = false }
+                    // Reduce Motion: haptic + toast only — ConfettiView itself also
+                    // collapses to a brief accent wash when shown.
+                    let hold: Duration = reduceMotion ? .milliseconds(600) : .seconds(2.2)
+                    withAnimation(reduceMotion ? .easeInOut(duration: 0.15) : .easeIn(duration: 0.2)) {
+                        showConfetti = true
+                    }
+                    try? await Task.sleep(for: hold)
+                    withAnimation(reduceMotion ? .easeInOut(duration: 0.2) : .easeOut(duration: 0.4)) {
+                        showConfetti = false
+                    }
                 }
             }
     }
@@ -443,6 +462,7 @@ struct StoreDegradedBanner: View {
 /// stays reachable on every screen without ever covering content.
 struct CoachToolbarButton: View {
     @AppStorage("aiCoachConsentGiven") private var consentGiven = false
+    @AppStorage("aiCoachConsentDeclined") private var consentDeclined = false
     @State private var showChat = false
     @State private var showConsent = false
 
@@ -456,6 +476,8 @@ struct CoachToolbarButton: View {
         } label: {
             Image(systemName: "bubble.left.and.text.bubble.right.fill")
                 .foregroundStyle(Color.appAccent)
+                .frame(minWidth: 44, minHeight: 44)
+                .contentShape(Rectangle())
         }
         .accessibilityLabel("Ask the coach")
         .sheet(isPresented: $showChat) {
@@ -465,13 +487,16 @@ struct CoachToolbarButton: View {
             AIConsentView(
                 onAccept: {
                     consentGiven = true
+                    consentDeclined = false
                     showConsent = false
                     showChat = true
                 },
                 onDecline: {
+                    consentDeclined = true
                     showConsent = false
                 }
             )
+            .interactiveDismissDisabled()
         }
     }
 }

@@ -4,6 +4,7 @@ import RefactorKit
 
 struct DailyQuestsCard: View {
     @Environment(\.modelContext) private var context
+    @Environment(AppCoordinator.self) private var coordinator
     @Query(sort: \MealEntry.loggedAt, order: .reverse) private var allMeals: [MealEntry]
     @State private var planService = PlanService()
     @State private var waterLogged = false
@@ -13,16 +14,16 @@ struct DailyQuestsCard: View {
         return allMeals.filter { DateHelpers.calendarDay(from: $0.date) == today }
     }
 
-    private var quests: [(String, Bool)] {
+    private var quests: [(id: String, title: String, done: Bool)] {
         let consumed = todaysMeals.reduce(Macros.zero) { $0.adding($1.macros) }
         let targets = planService.todaysTargets(context: context)
         let workoutDone = workoutCompletedToday
 
         return [
-            ("Log 3 meals", todaysMeals.count >= 3),
-            ("Hit protein target", consumed.protein >= targets.protein),
-            ("Drink 2L water", waterLogged),
-            ("Complete workout", workoutDone),
+            ("meals", "Log 3 meals", todaysMeals.count >= 3),
+            ("protein", "Hit protein target", consumed.protein >= targets.protein),
+            ("water", "Drink 2L water", waterLogged),
+            ("workout", "Complete workout", workoutDone),
         ]
     }
 
@@ -38,37 +39,66 @@ struct DailyQuestsCard: View {
     var body: some View {
         GroupBox {
             VStack(alignment: .leading, spacing: 6) {
-                ForEach(quests.indices, id: \.self) { i in
-                    HStack(spacing: 8) {
-                        Image(systemName: quests[i].1 ? "checkmark.circle.fill" : "circle")
-                            .foregroundStyle(quests[i].1 ? Color.appSuccess : Color.secondary)
-                            .font(.caption)
+                ForEach(quests, id: \.id) { quest in
+                    Button {
+                        handleQuestTap(quest.id)
+                    } label: {
+                        HStack(spacing: 8) {
+                            Image(systemName: quest.done ? "checkmark.circle.fill" : "circle")
+                                .foregroundStyle(quest.done ? Color.appSuccess : Color.secondary)
+                                .font(.caption)
 
-                        Text(quests[i].0)
-                            .font(.caption)
-                            .strikethrough(quests[i].1)
-                            .foregroundStyle(quests[i].1 ? .secondary : .primary)
+                            Text(quest.title)
+                                .font(.caption)
+                                .strikethrough(quest.done)
+                                .foregroundStyle(quest.done ? .secondary : .primary)
 
-                        if quests[i].0 == "Log 3 meals" {
-                            Spacer()
-                            Text("\(todaysMeals.count)/3")
-                                .font(.caption2.monospacedDigit())
-                                .foregroundStyle(.secondary)
+                            Spacer(minLength: 0)
+
+                            if quest.id == "meals" {
+                                Text("\(todaysMeals.count)/3")
+                                    .font(.caption2.monospacedDigit())
+                                    .foregroundStyle(.secondary)
+                            } else if !quest.done {
+                                Image(systemName: "chevron.right")
+                                    .font(.caption2)
+                                    .foregroundStyle(.tertiary)
+                            }
                         }
+                        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                        .contentShape(Rectangle())
                     }
-                    .contentShape(Rectangle())
-                    .onTapGesture {
-                        guard quests[i].0 == "Drink 2L water" else { return }
-                        withAnimation { waterLogged.toggle() }
-                    }
-                    .accessibilityElement(children: .combine)
-                    .accessibilityAddTraits(quests[i].0 == "Drink 2L water" ? .isButton : [])
-                    .accessibilityValue(quests[i].1 ? "Completed" : "Not completed")
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(quest.title)
+                    .accessibilityValue(quest.done ? "Completed" : "Not completed")
+                    .accessibilityHint(questHint(quest.id))
                 }
             }
         } label: {
             Label("Daily Quests", systemImage: "star")
                 .font(.caption.weight(.medium))
+        }
+    }
+
+    private func handleQuestTap(_ id: String) {
+        switch id {
+        case "meals", "protein":
+            coordinator.navigate(to: .meals)
+        case "workout":
+            coordinator.navigate(to: .workouts)
+        case "water":
+            withAnimation { waterLogged.toggle() }
+        default:
+            break
+        }
+    }
+
+    private func questHint(_ id: String) -> String {
+        switch id {
+        case "meals", "protein": return "Opens Meals"
+        case "workout": return "Opens Workouts"
+        case "water": return "Marks water goal complete"
+        default: return ""
         }
     }
 }

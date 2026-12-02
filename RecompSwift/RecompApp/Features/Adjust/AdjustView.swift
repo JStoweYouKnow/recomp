@@ -21,21 +21,32 @@ struct AdjustView: View {
             ScrollView {
                 VStack(spacing: 20) {
                     macroTargetsSection
+                        .padding()
+                        .cardSurface(cornerRadius: 18)
+
                     feedbackSection
-                    if let suggestion { suggestionSection(suggestion) }
+                        .padding()
+                        .cardSurface(cornerRadius: 18)
+
+                    if let suggestion {
+                        suggestionSection(suggestion)
+                            .padding()
+                            .cardSurface(cornerRadius: 18)
+                    }
                     if let errorMessage {
-                        Text(errorMessage)
-                            .font(.caption)
-                            .foregroundStyle(Color.appError)
+                        AsyncStateView(kind: .error(message: errorMessage, retryTitle: "Dismiss") {
+                            self.errorMessage = nil
+                        })
                     }
                 }
                 .padding()
             }
             .scrollDismissesKeyboard(.interactively)
+            .background(Color.recompBackground.ignoresSafeArea())
             .navigationTitle("Adjust Plan")
             .toolbar {
                 if let onDone {
-                    ToolbarItem(placement: .confirmationAction) {
+                    ToolbarItem(placement: .topBarLeading) {
                         Button("Done", action: onDone)
                     }
                 }
@@ -72,6 +83,7 @@ struct AdjustView: View {
                         .stroke(.secondary.opacity(0.3))
                 )
                 .focused($feedbackFocused)
+                .accessibilityLabel("Plan feedback")
 
             HStack {
                 Button {
@@ -88,8 +100,10 @@ struct AdjustView: View {
                 } label: {
                     Label("Add Latest Guidelines", systemImage: "globe")
                         .font(.caption)
+                        .frame(minHeight: 44)
                 }
                 .buttonStyle(.bordered)
+                .accessibilityLabel("Add latest nutrition guidelines")
                 .disabled(researchService.isSearching)
 
                 Spacer()
@@ -106,6 +120,7 @@ struct AdjustView: View {
                                 currentPlan: planDTO,
                                 context: context
                             )
+                            errorMessage = nil
                         } catch {
                             errorMessage = error.localizedDescription
                         }
@@ -113,11 +128,14 @@ struct AdjustView: View {
                 } label: {
                     if planService.isAdjusting {
                         ProgressView()
+                            .frame(minHeight: 44)
                     } else {
                         Label("Adjust", systemImage: "sparkles")
+                            .frame(minHeight: 44)
                     }
                 }
                 .buttonStyle(.borderedProminent)
+                .accessibilityLabel("Get AI adjustment suggestions")
                 .disabled(feedback.isEmpty || planService.isAdjusting)
             }
         }
@@ -221,21 +239,26 @@ private struct MacroTargetsEditorCard: View {
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
 
-            HStack(spacing: 8) {
-                ForEach(WeekdayMacroKey.allCases, id: \.self) { day in
-                    Button {
-                        persistActiveDayFields()
-                        activeDay = day
-                        loadActiveDayFields()
-                    } label: {
-                        Text(day.shortLabel)
-                            .font(.caption.weight(.semibold))
-                            .padding(.horizontal, 12)
-                            .padding(.vertical, 8)
-                            .background(activeDay == day ? Color.appAccent.opacity(0.2) : Color.secondary.opacity(0.12))
-                            .clipShape(Capsule())
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    ForEach(WeekdayMacroKey.allCases, id: \.self) { day in
+                        Button {
+                            persistActiveDayFields()
+                            activeDay = day
+                            loadActiveDayFields()
+                        } label: {
+                            Text(day.shortLabel)
+                                .font(.caption.weight(.semibold))
+                                .frame(minWidth: 44, minHeight: 44)
+                                .padding(.horizontal, 10)
+                                .background(activeDay == day ? Color.appAccent.opacity(0.2) : Color.secondary.opacity(0.12))
+                                .clipShape(Capsule())
+                                .contentShape(Capsule())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(day.shortLabel)
+                        .accessibilityAddTraits(activeDay == day ? [.isSelected, .isButton] : .isButton)
                     }
-                    .buttonStyle(.plain)
                 }
             }
 
@@ -244,6 +267,7 @@ private struct MacroTargetsEditorCard: View {
             Button("Fill from workout schedule") { fillFromSchedule() }
                 .font(.caption)
                 .foregroundStyle(Color.appAccent)
+                .frame(minHeight: 44)
 
             if let errorMessage {
                 Text(errorMessage)
@@ -254,6 +278,7 @@ private struct MacroTargetsEditorCard: View {
             Button { saveWeek() } label: {
                 Text(saved ? "Saved" : "Save weekly targets")
                     .frame(maxWidth: .infinity)
+                    .frame(minHeight: 44)
             }
             .buttonStyle(.borderedProminent)
             .disabled(plan == nil)

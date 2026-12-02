@@ -19,6 +19,7 @@ struct ProfileView: View {
     @State private var isDeletingAccount = false
     @State private var showPaywall = false
     @AppStorage("aiCoachConsentGiven") private var aiConsentGiven = false
+    @AppStorage("aiCoachConsentDeclined") private var aiConsentDeclined = false
 
     var body: some View {
         NavigationStack {
@@ -37,12 +38,14 @@ struct ProfileView: View {
                     } label: {
                         Label("Adjust Plan", systemImage: "slider.horizontal.3")
                     }
+                    .frame(minHeight: 44)
 
                     Button {
                         coordinator.navigate(to: .groups)
                     } label: {
                         Label("Groups & Challenges", systemImage: "person.3")
                     }
+                    .frame(minHeight: 44)
                 }
 
                 Section("Appearance") {
@@ -59,87 +62,97 @@ struct ProfileView: View {
                     }
                 }
 
-                Section("Settings") {
-                    NavigationLink {
-                        WearableConnectionsView()
-                    } label: {
-                        Label("Wearables", systemImage: "applewatch")
-                    }
-
-                    NavigationLink {
-                        SocialSettingsView()
-                    } label: {
-                        Label("Social & Privacy", systemImage: "person.2")
-                    }
-
-                    NavigationLink {
-                        PushNotificationSettings()
-                    } label: {
-                        Label("Notifications", systemImage: "bell")
-                    }
-
-                    NavigationLink {
-                        CoachScheduleView()
-                    } label: {
-                        Label("Ref Schedule", systemImage: "clock")
-                    }
-
-                    NavigationLink {
-                        MusicPreferenceView()
-                    } label: {
-                        Label("Music", systemImage: "music.note")
-                    }
-
-                    NavigationLink {
-                        APITokenView()
-                    } label: {
-                        Label("Siri Shortcuts / API", systemImage: "link")
-                    }
-
-                    if aiConsentGiven {
-                        Button(role: .destructive) {
-                            aiConsentGiven = false
+                Section {
+                    DisclosureGroup {
+                        NavigationLink {
+                            WearableConnectionsView()
                         } label: {
-                            Label("Revoke AI Access", systemImage: "hand.raised.slash")
+                            Label("Wearables", systemImage: "applewatch")
                         }
-                    }
-                }
 
-                Section("Health") {
-                    NavigationLink {
-                        SupplementsView()
+                        NavigationLink {
+                            SocialSettingsView()
+                        } label: {
+                            Label("Social & Privacy", systemImage: "person.2")
+                        }
+
+                        NavigationLink {
+                            PushNotificationSettings()
+                        } label: {
+                            Label("Notifications", systemImage: "bell")
+                        }
+
+                        NavigationLink {
+                            CoachScheduleView()
+                        } label: {
+                            Label("Ref Schedule", systemImage: "clock")
+                        }
+
+                        NavigationLink {
+                            MusicPreferenceView()
+                        } label: {
+                            Label("Music", systemImage: "music.note")
+                        }
+
+                        NavigationLink {
+                            APITokenView()
+                        } label: {
+                            Label("Siri Shortcuts / API", systemImage: "link")
+                        }
+
+                        if aiConsentGiven {
+                            Button(role: .destructive) {
+                                aiConsentGiven = false
+                                // Allow the consent sheet again the next time Ref is opened.
+                                aiConsentDeclined = false
+                            } label: {
+                                Label("Revoke AI Access", systemImage: "hand.raised.slash")
+                            }
+                        }
                     } label: {
-                        Label("Supplements", systemImage: "pills")
+                        Label("Settings", systemImage: "gearshape")
                     }
 
-                    NavigationLink {
-                        BloodWorkView()
-                    } label: {
-                        Label("Blood Work", systemImage: "cross.case")
-                    }
-                }
+                    DisclosureGroup {
+                        NavigationLink {
+                            SupplementsView()
+                        } label: {
+                            Label("Supplements", systemImage: "pills")
+                        }
 
-                Section("Tools") {
-                    NavigationLink {
-                        ResearchView()
+                        NavigationLink {
+                            BloodWorkView()
+                        } label: {
+                            Label("Blood Work", systemImage: "cross.case")
+                        }
                     } label: {
-                        Label("Research", systemImage: "books.vertical")
+                        Label("Health", systemImage: "heart.text.square")
+                    }
+
+                    DisclosureGroup {
+                        NavigationLink {
+                            ResearchView()
+                        } label: {
+                            Label("Research", systemImage: "books.vertical")
+                        }
+
+                        NavigationLink {
+                            ClaimAccountView()
+                        } label: {
+                            Label("Claim Account", systemImage: "person.badge.key")
+                        }
+
+                        NavigationLink {
+                            CalendarFeedView()
+                        } label: {
+                            Label("Calendar Feed", systemImage: "calendar")
+                        }
+                    } label: {
+                        Label("More", systemImage: "ellipsis.circle")
                     }
                 }
 
                 Section {
-                    NavigationLink {
-                        ClaimAccountView()
-                    } label: {
-                        Label("Claim Account", systemImage: "person.badge.key")
-                    }
-
-                    NavigationLink {
-                        CalendarFeedView()
-                    } label: {
-                        Label("Calendar Feed", systemImage: "calendar")
-                    }
-
                     Button {
                         Task { await syncNow() }
                     } label: {
@@ -160,6 +173,7 @@ struct ProfileView: View {
                                     .lineLimit(2)
                             }
                         }
+                        .frame(minHeight: 44)
                     }
                     .disabled(isSyncing)
 
@@ -168,6 +182,7 @@ struct ProfileView: View {
                     } label: {
                         Label("Log Out", systemImage: "rectangle.portrait.and.arrow.right")
                     }
+                    .frame(minHeight: 44)
 
                     Button(role: .destructive) {
                         showDeleteConfirmation = true
@@ -181,6 +196,7 @@ struct ProfileView: View {
                             Label("Delete Account", systemImage: "trash")
                         }
                     }
+                    .frame(minHeight: 44)
                     .disabled(isDeletingAccount)
                 } header: {
                     Text("Account")
@@ -214,12 +230,14 @@ struct ProfileView: View {
                     } label: {
                         Label("Send Feedback", systemImage: "envelope")
                     }
+                    .frame(minHeight: 44)
                 }
             }
             .listStyle(.insetGrouped)
             .scrollContentBackground(.hidden)
             .background(Color.recompBackground)
             .navigationTitle("Profile")
+            .coachToolbarItem()
             .sheet(isPresented: $showPaywall) {
                 PaywallView()
             }

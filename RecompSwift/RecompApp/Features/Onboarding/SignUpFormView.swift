@@ -10,12 +10,12 @@ struct SignUpFormView: View {
     @State private var email = ""
     @State private var password = ""
     @State private var age = 30
-    @State private var weight: Double = 165       // lbs (US default)
-    @State private var height: Double = 70        // total inches (US default)
-    @State private var heightFeet: Int = 5
-    @State private var heightInches: Int = 10
-    @State private var heightCm: Double = 177.8   // cm (metric branch)
-    @State private var unitSystem: MeasurementSystem = .us
+    @State private var weight: Double
+    @State private var height: Double
+    @State private var heightFeet: Int
+    @State private var heightInches: Int
+    @State private var heightCm: Double
+    @State private var unitSystem: MeasurementSystem
     @State private var gender: Gender = .male
     @State private var fitnessLevel: FitnessLevel = .beginner
     @State private var goal: FitnessGoal = .loseWeight
@@ -29,18 +29,41 @@ struct SignUpFormView: View {
 
     private let totalSteps = 4
 
+    init(onBack: @escaping () -> Void) {
+        self.onBack = onBack
+        let prefersMetric = Locale.current.measurementSystem == .metric
+        let system: MeasurementSystem = prefersMetric ? .metric : .us
+        _unitSystem = State(initialValue: system)
+        if prefersMetric {
+            _weight = State(initialValue: 75)
+            _heightCm = State(initialValue: 175)
+            _height = State(initialValue: 175 / 2.54)
+            _heightFeet = State(initialValue: 5)
+            _heightInches = State(initialValue: 9)
+        } else {
+            _weight = State(initialValue: 165)
+            _height = State(initialValue: 70)
+            _heightFeet = State(initialValue: 5)
+            _heightInches = State(initialValue: 10)
+            _heightCm = State(initialValue: 177.8)
+        }
+    }
+
     var body: some View {
         VStack(spacing: 0) {
             stepIndicator
 
-            TabView(selection: $step) {
-                basicInfoStep.tag(0)
-                bodyStep.tag(1)
-                goalsStep.tag(2)
-                preferencesStep.tag(3)
+            // Controlled steps (not swipeable TabView) so Next validates before advancing.
+            Group {
+                switch step {
+                case 0: basicInfoStep
+                case 1: bodyStep
+                case 2: goalsStep
+                default: preferencesStep
+                }
             }
-            .tabViewStyle(.page(indexDisplayMode: .never))
-            .animation(.easeInOut(duration: 0.3), value: step)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .animation(.easeInOut(duration: 0.25), value: step)
 
             navigationButtons
         }
@@ -49,6 +72,7 @@ struct SignUpFormView: View {
         .toolbar {
             ToolbarItem(placement: .topBarLeading) {
                 Button("Back", action: onBack)
+                    .frame(minHeight: 44)
             }
         }
         .onAppear {
@@ -82,7 +106,7 @@ struct SignUpFormView: View {
                     .textContentType(.newPassword)
             }
 
-            if step == 0 && (!email.isEmpty && !isValidEmail(email)) {
+            if !email.isEmpty && !isValidEmail(email) {
                 Section {
                     Text("Enter a valid email address.")
                         .font(.caption)
@@ -90,11 +114,33 @@ struct SignUpFormView: View {
                 }
             }
 
+            if !password.isEmpty && password.count < 8 {
+                Section {
+                    Text("Password must be at least 8 characters.")
+                        .font(.caption)
+                        .foregroundStyle(Color.appError)
+                }
+            }
         }
     }
 
     private var bodyStep: some View {
         Form {
+            Section {
+                Picker("Units", selection: $unitSystem) {
+                    Text("US (lbs, ft)").tag(MeasurementSystem.us)
+                    Text("Metric (kg, cm)").tag(MeasurementSystem.metric)
+                }
+                .pickerStyle(.segmented)
+                .onChange(of: unitSystem) { _, newVal in
+                    convertUnits(to: newVal)
+                }
+            } header: {
+                Text("Measurement System")
+            } footer: {
+                Text("Choose units before entering body stats.")
+            }
+
             Section("Body Stats") {
                 Stepper("Age: \(age)", value: $age, in: 13...100)
 
@@ -184,25 +230,6 @@ struct SignUpFormView: View {
 
     private var preferencesStep: some View {
         Form {
-            Section("Measurement System") {
-                Picker("Units", selection: $unitSystem) {
-                    Text("US (lbs, ft)").tag(MeasurementSystem.us)
-                    Text("Metric (kg, cm)").tag(MeasurementSystem.metric)
-                }
-                .pickerStyle(.segmented)
-                .onChange(of: unitSystem) { _, newVal in
-                    if newVal == .metric {
-                        weight = (weight * 0.45359237 * 10).rounded() / 10
-                        heightCm = (height * 2.54 * 10).rounded() / 10
-                    } else {
-                        weight = (weight * 2.20462 * 10).rounded() / 10
-                        height = (heightCm / 2.54 * 10).rounded() / 10
-                        heightFeet = Int(height) / 12
-                        heightInches = Int(height) % 12
-                    }
-                }
-            }
-
             Section("Workout Preferences") {
                 Picker("Location", selection: $workoutLocation) {
                     ForEach(WorkoutLocation.allCases) { loc in
@@ -223,6 +250,7 @@ struct SignUpFormView: View {
                         }
                     }
                     .disabled(restrictionInput.isEmpty)
+                    .frame(minHeight: 44)
                 }
 
                 ForEach(dietaryRestrictions, id: \.self) { restriction in
@@ -248,16 +276,19 @@ struct SignUpFormView: View {
                     withAnimation { step -= 1 }
                 }
                 .buttonStyle(.bordered)
+                .frame(minHeight: 44)
             }
 
             Spacer()
 
             if step < totalSteps - 1 {
                 Button("Next") {
+                    guard canAdvanceFromCurrentStep else { return }
                     withAnimation { step += 1 }
                 }
                 .buttonStyle(.borderedProminent)
-                .disabled(step == 0 && !step0Valid)
+                .frame(minHeight: 44)
+                .disabled(!canAdvanceFromCurrentStep)
             } else {
                 Button {
                     submit()
@@ -269,6 +300,7 @@ struct SignUpFormView: View {
                     }
                 }
                 .buttonStyle(.borderedProminent)
+                .frame(minHeight: 44)
                 .disabled(!step0Valid || isSubmitting)
             }
         }
@@ -276,11 +308,40 @@ struct SignUpFormView: View {
     }
 
     private var step0Valid: Bool {
-        !name.isEmpty && isValidEmail(email) && password.count >= 8
+        !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            && isValidEmail(email)
+            && password.count >= 8
+    }
+
+    private var step1Valid: Bool {
+        age >= 13 && weight > 0 && (unitSystem == .metric ? heightCm > 0 : height > 0)
+    }
+
+    private var canAdvanceFromCurrentStep: Bool {
+        switch step {
+        case 0: return step0Valid
+        case 1: return step1Valid
+        default: return true
+        }
     }
 
     private func isValidEmail(_ value: String) -> Bool {
-        value.contains("@") && value.contains(".")
+        let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let at = trimmed.firstIndex(of: "@") else { return false }
+        let domain = trimmed[trimmed.index(after: at)...]
+        return domain.contains(".") && trimmed.count >= 5
+    }
+
+    private func convertUnits(to newVal: MeasurementSystem) {
+        if newVal == .metric {
+            weight = (weight * 0.45359237 * 10).rounded() / 10
+            heightCm = (height * 2.54 * 10).rounded() / 10
+        } else {
+            weight = (weight * 2.20462 * 10).rounded() / 10
+            height = (heightCm / 2.54 * 10).rounded() / 10
+            heightFeet = Int(height) / 12
+            heightInches = Int(height) % 12
+        }
     }
 
     private func submit() {

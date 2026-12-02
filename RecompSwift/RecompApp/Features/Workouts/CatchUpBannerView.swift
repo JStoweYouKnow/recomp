@@ -35,6 +35,7 @@ struct CatchUpBannerView: View {
                     Button("Dismiss") { dismiss() }
                         .font(.caption)
                         .foregroundStyle(.secondary)
+                        .frame(minHeight: 44)
                 }
 
                 if let message {
@@ -54,13 +55,13 @@ struct CatchUpBannerView: View {
                             Task { await askCoach() }
                         }
                         .buttonStyle(.borderedProminent)
+                        .frame(minHeight: 44)
                         .disabled(loadingAction != nil || isAskingCoach)
                     }
                 }
             }
             .padding()
-            .background(Color.orange.opacity(0.12))
-            .clipShape(RoundedRectangle(cornerRadius: 12))
+            .cardSurface(cornerRadius: 16, borderColor: Color.appWarm.opacity(0.45))
             .padding(.horizontal)
         }
     }
@@ -78,6 +79,7 @@ struct CatchUpBannerView: View {
             apply(action)
         }
         .buttonStyle(.bordered)
+        .frame(minHeight: 44)
         .disabled(loadingAction != nil || isAskingCoach)
     }
 

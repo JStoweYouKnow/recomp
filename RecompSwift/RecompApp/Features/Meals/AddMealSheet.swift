@@ -489,13 +489,13 @@ struct AddMealSheet: View {
                         }
                     }
                 }
-            if vm.isAnalyzing {
+            if vm.isAnalyzingMenu {
                 ProgressView("Reading menu…")
             }
             if let err = vm.menuScanError {
                 Text(err).font(.caption).foregroundStyle(Color.appError)
             }
-            if vm.menuPicks.isEmpty && !vm.isAnalyzing {
+            if vm.menuPicks.isEmpty && !vm.isAnalyzingMenu {
                 Text("Screenshot a restaurant in Uber Eats or DoorDash and we'll flag the items that fit your macros.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
@@ -553,7 +553,7 @@ struct AddMealSheet: View {
                         }
                     }
                 }
-            if vm.isAnalyzing {
+            if vm.isAnalyzingReceipt {
                 ProgressView("Reading receipt…")
             }
             if let err = vm.receiptScanError {
@@ -665,8 +665,8 @@ struct AddMealSheet: View {
                     }
                 }
             }
-            .disabled(foodSearchQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-            if vm.isAnalyzing {
+            .disabled(foodSearchQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || vm.isLookingUpNutrition)
+            if vm.isLookingUpNutrition {
                 ProgressView()
             }
             if let err = vm.foodSearchError {
@@ -681,24 +681,46 @@ struct AddMealSheet: View {
                 .onChange(of: selectedPhoto) { _, newValue in
                     guard let item = newValue else { return }
                     runWithConsent {
-                        Task {
-                            guard let data = try? await item.loadTransferable(type: Data.self) else { return }
-                            await vm.analyzePhoto(data: data)
-                        }
+                        Task { await analyzeSelectedPhoto(item) }
                     }
                 }
 
-            if vm.isAnalyzing {
+            if vm.isAnalyzingPhoto {
                 HStack {
                     ProgressView()
                     Text("Analyzing photo...")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
+                .accessibilityElement(children: .combine)
+                .accessibilityLabel("Analyzing photo")
             }
             if let err = vm.photoParseError {
-                Text(err).font(.caption).foregroundStyle(Color.appError)
+                VStack(alignment: .leading, spacing: 8) {
+                    Text(err).font(.caption).foregroundStyle(Color.appError)
+                    if selectedPhoto != nil {
+                        Button("Try Again") {
+                            guard let item = selectedPhoto else { return }
+                            runWithConsent {
+                                Task { await analyzeSelectedPhoto(item) }
+                            }
+                        }
+                        .frame(minHeight: 44)
+                    }
+                }
             }
+        }
+    }
+
+    private func analyzeSelectedPhoto(_ item: PhotosPickerItem) async {
+        do {
+            guard let data = try await item.loadTransferable(type: Data.self) else {
+                vm.photoParseError = "Couldn't read that photo. Pick another image."
+                return
+            }
+            await vm.analyzePhoto(data: data)
+        } catch {
+            vm.photoParseError = "Couldn't load that photo. Try again."
         }
     }
 
@@ -733,7 +755,7 @@ struct AddMealSheet: View {
                         Label("Listen", systemImage: "mic.fill")
                     }
                     .buttonStyle(.borderedProminent)
-                    .disabled(vm.isAnalyzing)
+                    .disabled(vm.isParsingVoice)
                 }
             }
 
@@ -747,9 +769,9 @@ struct AddMealSheet: View {
             } label: {
                 Label("Parse meal", systemImage: "text.magnifyingglass")
             }
-            .disabled(voiceTranscript.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || vm.isAnalyzing)
+            .disabled(voiceTranscript.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || vm.isParsingVoice)
 
-            if vm.isAnalyzing && advancedMode == .voice {
+            if vm.isParsingVoice {
                 ProgressView("Parsing…")
             }
         }
@@ -781,9 +803,9 @@ struct AddMealSheet: View {
                     }
                 }
             }
-            .disabled(recipeURL.isEmpty || vm.isAnalyzing)
+            .disabled(recipeURL.isEmpty || vm.isParsingRecipe)
 
-            if vm.isAnalyzing && advancedMode == .recipe {
+            if vm.isParsingRecipe {
                 ProgressView("Parsing recipe…")
             }
 
@@ -809,7 +831,7 @@ struct AddMealSheet: View {
                 Label("Get Suggestions", systemImage: "sparkles")
             }
 
-            if vm.isAnalyzing {
+            if vm.isFetchingSuggestions {
                 ProgressView("Thinking...")
             }
             if let err = vm.suggestError {

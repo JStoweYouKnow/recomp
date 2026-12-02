@@ -112,32 +112,13 @@ struct WorkoutsView: View {
                 ZStack(alignment: .bottom) {
                 ScrollView {
                     VStack(spacing: 16) {
-                        recoverySection
-
-                        if let resolution = mesocycleResolution {
-                            MesocycleBanner(resolution: resolution)
-                        }
-
-                        WeeklyVolumeCard(summary: weeklyVolumeSummary)
-
+                        // Today-first: selected day's workout sits above recovery/analytics chrome.
                         if let plan = currentPlan {
                             CatchUpBannerView(
                                 plan: plan,
                                 progress: workoutService.webWorkoutProgressMergedForSync(plan: plan),
                                 planService: planService,
                                 modelContext: context
-                            )
-
-                            CatchUpQueueView(
-                                plan: plan,
-                                planService: planService,
-                                modelContext: context,
-                                onSync: { NotificationCenter.default.post(name: .recompScheduleDataSync, object: nil) },
-                                onOpenDate: { dateStr in
-                                    if let d = DateHelpers.date(from: dateStr) {
-                                        selectedDate = d
-                                    }
-                                }
                             )
 
                             if let item = selectedWorkoutItem(plan: plan) {
@@ -182,6 +163,18 @@ struct WorkoutsView: View {
                             } else {
                                 RestDayWorkoutState(selectedDate: selectedDate)
                             }
+
+                            CatchUpQueueView(
+                                plan: plan,
+                                planService: planService,
+                                modelContext: context,
+                                onSync: { NotificationCenter.default.post(name: .recompScheduleDataSync, object: nil) },
+                                onOpenDate: { dateStr in
+                                    if let d = DateHelpers.date(from: dateStr) {
+                                        selectedDate = d
+                                    }
+                                }
+                            )
                         } else {
                             EmptyStateView(
                                 icon: "dumbbell",
@@ -190,6 +183,24 @@ struct WorkoutsView: View {
                             )
                             .padding(.top, 40)
                         }
+
+                        DisclosureGroup {
+                            VStack(spacing: 16) {
+                                recoverySection
+
+                                if let resolution = mesocycleResolution {
+                                    MesocycleBanner(resolution: resolution)
+                                }
+
+                                WeeklyVolumeCard(summary: weeklyVolumeSummary)
+                            }
+                            .padding(.top, 8)
+                        } label: {
+                            Text("Recovery & volume")
+                                .font(.subheadline.weight(.semibold))
+                        }
+                        .padding(.horizontal, 4)
+                        .accessibilityHint("Shows recovery score, mesocycle, and weekly volume")
                     }
                     .padding(.vertical)
                 }
@@ -667,6 +678,19 @@ struct WorkoutDayCard: View {
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .accessibilityLabel("\(day.day), \(day.focus)")
+                .accessibilityValue(
+                    [
+                        isToday ? "Today" : nil,
+                        isMissed ? "Missed" : nil,
+                        totalExercises > 0 ? "\(completedExercises) of \(totalExercises) exercises done" : nil,
+                        isExpanded ? "Expanded" : "Collapsed",
+                    ]
+                    .compactMap { $0 }
+                    .joined(separator: ", ")
+                )
+                .accessibilityHint(isExpanded ? "Collapses workout details" : "Expands workout details")
+                .accessibilityAddTraits(.isButton)
 
                 if let onEdit {
                     Button {
@@ -675,8 +699,11 @@ struct WorkoutDayCard: View {
                         Image(systemName: "square.and.pencil")
                             .font(.body)
                             .foregroundStyle(Color.appAccent)
-                            .padding(.trailing, 12)
+                            .frame(minWidth: 44, minHeight: 44)
+                            .contentShape(Rectangle())
+                            .padding(.trailing, 4)
                     }
+                    .accessibilityLabel("Edit \(day.day) workout")
                     .buttonStyle(.plain)
                     .accessibilityLabel("Edit workout")
                 }
@@ -1110,6 +1137,8 @@ struct ExerciseRow: View {
     var onStartRestTimer: ((String, Int) -> Void)? = nil
     var onCancelRestTimer: (() -> Void)? = nil
 
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var showGif = false
     /// One entry per set — this is what makes drop sets, top-set-plus-backoffs and
     /// rep-outs recordable, and what stops the progression engine being fed N
@@ -1182,7 +1211,11 @@ struct ExerciseRow: View {
                 // so exercises without an available demo never show a play button.
                 if gifData != nil {
                     Button {
-                        withAnimation(.spring(duration: 0.25)) { showGif.toggle() }
+                        if reduceMotion {
+                            showGif.toggle()
+                        } else {
+                            withAnimation(.spring(duration: 0.25)) { showGif.toggle() }
+                        }
                     } label: {
                         Image(systemName: showGif ? "eye.slash.fill" : "play.circle.fill")
                             .font(.title2)
@@ -1206,28 +1239,38 @@ struct ExerciseRow: View {
 
     private var setsTable: some View {
         VStack(spacing: 6) {
-            columnHeadings
+            if !dynamicTypeSize.isAccessibilitySize {
+                columnHeadings
+            }
 
             ForEach(Array(sets.enumerated()), id: \.element.id) { index, _ in
-                setRow(index: index)
+                if dynamicTypeSize.isAccessibilitySize {
+                    accessibilitySetCard(index: index)
+                } else {
+                    setRow(index: index)
+                }
             }
 
             HStack(spacing: 12) {
                 Button {
-                    withAnimation(.snappy(duration: 0.2)) { addSet() }
+                    if reduceMotion { addSet() }
+                    else { withAnimation(.snappy(duration: 0.2)) { addSet() } }
                 } label: {
                     Label("Add set", systemImage: "plus.circle")
                         .font(.caption.weight(.medium))
+                        .frame(minHeight: 44)
                 }
                 .buttonStyle(.plain)
                 .foregroundStyle(Color.appAccent)
 
                 if sets.count > prescribedSetCount {
                     Button(role: .destructive) {
-                        withAnimation(.snappy(duration: 0.2)) { removeLastSet() }
+                        if reduceMotion { removeLastSet() }
+                        else { withAnimation(.snappy(duration: 0.2)) { removeLastSet() } }
                     } label: {
                         Label("Remove set", systemImage: "minus.circle")
                             .font(.caption.weight(.medium))
+                            .frame(minHeight: 44)
                     }
                     .buttonStyle(.plain)
                     .foregroundStyle(Color.appError)
@@ -1238,10 +1281,52 @@ struct ExerciseRow: View {
             .padding(.top, 2)
             .frame(minHeight: 44)
         }
-        // Five numeric columns can't survive the top of the accessibility range. Clamping
-        // keeps the grid usable while still honouring most of the scale; VoiceOver users
-        // get the per-set labels regardless of visual size.
-        .dynamicTypeSize(...DynamicTypeSize.accessibility2)
+    }
+
+    /// Stacked fields for AX sizes — horizontal 5-column grids clip or shrink past usability.
+    private func accessibilitySetCard(index: Int) -> some View {
+        let done = isSetComplete(index)
+        return VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Text(index >= prescribedSetCount ? "Extra set \(index + 1)" : "Set \(index + 1)")
+                    .font(.subheadline.weight(.semibold))
+                Spacer()
+                completionToggle(index: index, done: done)
+            }
+            labeledField("Weight (\(massUnit.label))", content: {
+                numericField(
+                    text: binding(index, \.weightText),
+                    placeholder: "—",
+                    keyboard: .decimalPad,
+                    label: "Weight in \(massUnit.label) for set \(index + 1)",
+                    isDone: done
+                )
+            })
+            labeledField("Reps", content: {
+                numericField(
+                    text: binding(index, \.repsText),
+                    placeholder: exercise.reps,
+                    keyboard: .numberPad,
+                    label: "Reps for set \(index + 1)",
+                    isDone: done
+                )
+            })
+            labeledField("RPE", content: {
+                rpeMenu(index: index, done: done)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            })
+        }
+        .padding(12)
+        .cardSurface(cornerRadius: 12)
+    }
+
+    private func labeledField<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(title)
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(.secondary)
+            content()
+        }
     }
 
     private var columnHeadings: some View {
@@ -1311,7 +1396,7 @@ struct ExerciseRow: View {
             .font(.subheadline)
             .monospacedDigit()
             .frame(maxWidth: .infinity)
-            .frame(minHeight: 36)
+            .frame(minHeight: 44)
             .background(
                 (isDone ? Color.appAccent.opacity(0.10) : Color.secondary.opacity(0.10)),
                 in: RoundedRectangle(cornerRadius: 8)
@@ -1329,8 +1414,9 @@ struct ExerciseRow: View {
             Text(sets[safe: index]?.rpe.map { Self.rpeLabel($0) } ?? "—")
                                 .font(.caption.weight(.medium))
                 .foregroundStyle(sets[safe: index]?.rpe == nil ? Color.secondary : Color.appAccent)
-                .frame(width: 52)
-                .frame(minHeight: 36)
+                .frame(width: dynamicTypeSize.isAccessibilitySize ? nil : 52)
+                .frame(maxWidth: dynamicTypeSize.isAccessibilitySize ? .infinity : nil)
+                .frame(minHeight: 44)
                 .background(Color.secondary.opacity(0.10), in: RoundedRectangle(cornerRadius: 8))
         }
         .accessibilityLabel("Rate of perceived exertion for set \(index + 1)")
@@ -1352,8 +1438,11 @@ struct ExerciseRow: View {
             // 44pt is the Apple minimum touch target, and this is the control the user
             // taps most — mid-set, with sweaty hands.
             .frame(width: 44, height: 44)
-            .scaleEffect(done ? 1.04 : 1.0)
-            .animation(.spring(response: 0.25, dampingFraction: 0.6), value: done)
+            .scaleEffect((done && !reduceMotion) ? 1.04 : 1.0)
+            .animation(
+                reduceMotion ? nil : .spring(response: 0.25, dampingFraction: 0.6),
+                value: done
+            )
         }
         .buttonStyle(.plain)
         .accessibilityLabel("Set \(index + 1)")
@@ -1640,16 +1729,20 @@ struct RestTimerBanner: View {
                     HStack(spacing: 10) {
                         Button("Skip", action: onSkip)
                             .buttonStyle(.bordered)
-                            .controlSize(.small)
+                            .frame(minHeight: 44)
+                            .accessibilityLabel("Skip rest timer")
                         Button("+15s", action: onAdd15)
                             .buttonStyle(.bordered)
-                            .controlSize(.small)
+                            .frame(minHeight: 44)
+                            .accessibilityLabel("Add 15 seconds of rest")
                         Spacer()
                     }
                 }
                 .padding()
-        .cardSurface(cornerRadius: 16)
-                .shadow(color: .black.opacity(0.12), radius: 8, y: 4)
+                .cardSurface(cornerRadius: 16)
+                .accessibilityElement(children: .contain)
+                .accessibilityLabel("Rest timer for \(state.exerciseName)")
+                .accessibilityValue(formatCountdown(remaining))
     }
 
     private func formatCountdown(_ seconds: Int) -> String {
@@ -1677,6 +1770,7 @@ struct WorkoutSummarySheet: View {
     /// Volume is accumulated in pounds; display follows the lifter's chosen unit.
     var massUnit: MassUnit = .pounds
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var showConfetti = false
 
     private var durationText: String? {
@@ -1759,9 +1853,10 @@ struct WorkoutSummarySheet: View {
                 }
             }
             .onAppear {
+                Haptics.success()
                 showConfetti = true
                 Task { @MainActor in
-                    try? await Task.sleep(for: .seconds(2.2))
+                    try? await Task.sleep(for: reduceMotion ? .milliseconds(600) : .seconds(2.2))
                     showConfetti = false
                 }
             }

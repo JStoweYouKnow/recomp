@@ -53,8 +53,10 @@ struct FastingWidget: View {
                         Task { await syncEngine?.markDirty() }
                     }
                     .font(.caption2.weight(.medium))
+                    .frame(minHeight: 44)
                     .buttonStyle(.bordered)
                     .tint(Color.appSlate)
+                    .accessibilityLabel("End fast")
                 } else {
                     Image(systemName: "timer")
                         .font(.title3)
@@ -69,8 +71,10 @@ struct FastingWidget: View {
                         Task { await syncEngine?.markDirty() }
                     }
                     .font(.caption2.weight(.medium))
+                    .frame(minHeight: 44)
                     .buttonStyle(.borderedProminent)
                     .tint(Color.appSlate)
+                    .accessibilityLabel("Start fast")
                 }
             }
         } label: {

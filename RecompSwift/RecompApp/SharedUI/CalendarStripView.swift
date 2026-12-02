@@ -36,12 +36,14 @@ struct CalendarStripView: View {
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .accessibilityLabel("Previous week")
 
                 Spacer()
 
                 Text(monthYearLabel)
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(.secondary)
+                    .accessibilityAddTraits(.isHeader)
 
                 Spacer()
 
@@ -53,6 +55,7 @@ struct CalendarStripView: View {
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .accessibilityLabel("Next week")
             }
             .padding(.horizontal, 4)
 
@@ -61,6 +64,7 @@ struct CalendarStripView: View {
                     let dateStr = DateHelpers.dateString(from: date)
                     let isSelected = DateHelpers.dateString(from: selectedDate) == dateStr
                     let hasDot = dotDates.contains(dateStr)
+                    let spokenDay = DateHelpers.dayOfWeekShort(date) + " " + "\(DateHelpers.dayNumber(date))"
 
                     Button {
                         withAnimation(.spring(duration: 0.2)) {
@@ -79,6 +83,7 @@ struct CalendarStripView: View {
                             Circle()
                                 .fill(hasDot ? (isSelected ? Color.white : Color.appAccent) : Color.clear)
                                 .frame(width: 5, height: 5)
+                                .accessibilityHidden(true)
                         }
                         .frame(maxWidth: .infinity, minHeight: 64)
                         .background(
@@ -87,6 +92,16 @@ struct CalendarStripView: View {
                         )
                     }
                     .buttonStyle(.plain)
+                    .accessibilityLabel(spokenDay)
+                    .accessibilityValue(
+                        [
+                            isSelected ? "Selected" : nil,
+                            hasDot ? "Logged activity" : "No activity logged",
+                        ]
+                        .compactMap { $0 }
+                        .joined(separator: ", ")
+                    )
+                    .accessibilityAddTraits(isSelected ? [.isSelected, .isButton] : .isButton)
                 }
             }
         }

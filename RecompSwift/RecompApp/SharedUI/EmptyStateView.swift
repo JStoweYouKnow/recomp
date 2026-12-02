@@ -25,6 +25,7 @@ struct EmptyStateView: View {
                 Button(action: action) {
                     Text(actionTitle)
                         .font(.subheadline.weight(.medium))
+                        .frame(minWidth: 44, minHeight: 44)
                 }
                 .buttonStyle(.borderedProminent)
                 .padding(.top, 4)
@@ -32,6 +33,7 @@ struct EmptyStateView: View {
         }
         .padding(40)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .accessibilityElement(children: .contain)
     }
 }
 

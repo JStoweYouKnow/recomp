@@ -28,7 +28,8 @@ struct MacroRing: View {
     let unit: String
     var onTap: (() -> Void)? = nil
 
-    private let ringSize: CGFloat = 70
+    @ScaledMetric(relativeTo: .body) private var ringSize: CGFloat = 70
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     private var progress: Double {
         guard target > 0 else { return 0 }
@@ -36,8 +37,34 @@ struct MacroRing: View {
     }
 
     private var isOverTarget: Bool { current > target && target > 0 }
+    private var pct: Int { Int((progress * 100).rounded()) }
+
+    private var spokenValue: String {
+        let currentText = "\(Int(current.rounded()))"
+        let targetText = "\(Int(target.rounded()))"
+        if isOverTarget {
+            return "\(currentText) of \(targetText) \(unit), \(pct) percent, over target"
+        }
+        return "\(currentText) of \(targetText) \(unit), \(pct) percent"
+    }
 
     var body: some View {
+        Group {
+            if dynamicTypeSize.isAccessibilitySize {
+                accessibilityLayout
+            } else {
+                compactLayout
+            }
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(label)
+        .accessibilityValue(spokenValue)
+        .accessibilityAddTraits(onTap != nil ? .isButton : [])
+        .accessibilityHint(onTap != nil ? "Shows macro details" : "")
+        .onTapGesture { onTap?() }
+    }
+
+    private var compactLayout: some View {
         VStack(spacing: 6) {
             ZStack {
                 Circle()
@@ -60,20 +87,51 @@ struct MacroRing: View {
                         .monospacedDigit()
                         .foregroundStyle(isOverTarget ? Color.appError : Color.primary)
                     Text(unit)
-                        .font(.system(size: 9, weight: .medium))
+                        .font(.caption2.weight(.medium))
                         .foregroundStyle(.secondary)
                 }
             }
             .frame(width: ringSize, height: ringSize)
             .clipShape(Circle())
             .contentShape(Circle())
-            .accessibilityAddTraits(onTap != nil ? .isButton : [])
-            .onTapGesture { onTap?() }
 
             Text(label)
                 .font(.caption2.weight(.medium))
                 .foregroundStyle(.secondary)
         }
+    }
+
+    /// Stacked card for AX sizes so rings do not shrink into unreadable chrome.
+    private var accessibilityLayout: some View {
+        HStack(spacing: 12) {
+            Circle()
+                .trim(from: 0, to: progress)
+                .stroke(
+                    isOverTarget ? Color.appError : color,
+                    style: StrokeStyle(lineWidth: 6, lineCap: .round)
+                )
+                .background(Circle().stroke(color.opacity(0.15), lineWidth: 6))
+                .rotationEffect(.degrees(-90))
+                .frame(width: 36, height: 36)
+
+            VStack(alignment: .leading, spacing: 2) {
+                Text(label)
+                    .font(.subheadline.weight(.semibold))
+                Text("\(Int(current.rounded())) / \(Int(target.rounded())) \(unit)")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .monospacedDigit()
+            }
+            Spacer(minLength: 0)
+            Text("\(pct)%")
+                .font(.headline.monospacedDigit())
+                .foregroundStyle(isOverTarget ? Color.appError : Color.primary)
+        }
+        .padding(.vertical, 8)
+        .padding(.horizontal, 12)
+        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+        .background(Color.recompSurface, in: RoundedRectangle(cornerRadius: 12))
+        .contentShape(Rectangle())
     }
 }
 
@@ -195,26 +253,55 @@ struct MacroPillsView: View {
     let consumed: Macros
     let target: Macros
     @Binding var activeMacro: MacroDetail?
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
-        HStack(spacing: 0) {
-            MacroRing(current: Double(consumed.calories), target: Double(target.calories), color: .appWarm, label: "Cal", unit: "kcal") {
-                presentDetail(MacroDetail(label: "Calories", current: Double(consumed.calories), target: Double(target.calories), unit: "kcal", color: .appWarm))
-            }
-            Spacer()
-            MacroRing(current: consumed.protein, target: target.protein, color: .appAccent, label: "Protein", unit: "g") {
-                presentDetail(MacroDetail(label: "Protein", current: consumed.protein, target: target.protein, unit: "g", color: .appAccent))
-            }
-            Spacer()
-            MacroRing(current: consumed.carbs, target: target.carbs, color: .appSage, label: "Carbs", unit: "g") {
-                presentDetail(MacroDetail(label: "Carbs", current: consumed.carbs, target: target.carbs, unit: "g", color: .appSage))
-            }
-            Spacer()
-            MacroRing(current: consumed.fat, target: target.fat, color: .appTerracotta, label: "Fat", unit: "g") {
-                presentDetail(MacroDetail(label: "Fat", current: consumed.fat, target: target.fat, unit: "g", color: .appTerracotta))
+        Group {
+            if dynamicTypeSize.isAccessibilitySize {
+                VStack(spacing: 8) {
+                    ringCalories
+                    ringProtein
+                    ringCarbs
+                    ringFat
+                }
+            } else {
+                HStack(spacing: 0) {
+                    ringCalories
+                    Spacer()
+                    ringProtein
+                    Spacer()
+                    ringCarbs
+                    Spacer()
+                    ringFat
+                }
             }
         }
         .padding(.horizontal, 8)
+        .accessibilityElement(children: .contain)
+    }
+
+    private var ringCalories: some View {
+        MacroRing(current: Double(consumed.calories), target: Double(target.calories), color: .appWarm, label: "Cal", unit: "kcal") {
+            presentDetail(MacroDetail(label: "Calories", current: Double(consumed.calories), target: Double(target.calories), unit: "kcal", color: .appWarm))
+        }
+    }
+
+    private var ringProtein: some View {
+        MacroRing(current: consumed.protein, target: target.protein, color: .appAccent, label: "Protein", unit: "g") {
+            presentDetail(MacroDetail(label: "Protein", current: consumed.protein, target: target.protein, unit: "g", color: .appAccent))
+        }
+    }
+
+    private var ringCarbs: some View {
+        MacroRing(current: consumed.carbs, target: target.carbs, color: .appSage, label: "Carbs", unit: "g") {
+            presentDetail(MacroDetail(label: "Carbs", current: consumed.carbs, target: target.carbs, unit: "g", color: .appSage))
+        }
+    }
+
+    private var ringFat: some View {
+        MacroRing(current: consumed.fat, target: target.fat, color: .appTerracotta, label: "Fat", unit: "g") {
+            presentDetail(MacroDetail(label: "Fat", current: consumed.fat, target: target.fat, unit: "g", color: .appTerracotta))
+        }
     }
 
     private func presentDetail(_ detail: MacroDetail) {

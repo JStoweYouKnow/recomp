@@ -17,6 +17,7 @@ struct MealsView: View {
     @State private var recTab: RecommendationCategory = .meal
     @State private var mealEditToken: EditableMealToken?
     @State private var activeMacroDetail: MacroDetail?
+    @State private var refreshError: String?
 
     @Query(sort: \MealEntry.loggedAt, order: .reverse)
     private var allMeals: [MealEntry]
@@ -32,22 +33,82 @@ struct MealsView: View {
         Set(allMeals.map { DateHelpers.calendarDay(from: $0.date) })
     }
 
+    private var recommendationResult: MemoryRecommendationsResult {
+        let consumed = mealsForDate.reduce(Macros.zero) { $0.adding($1.macros) }
+        let targets = planService.targets(for: selectedDate, context: context)
+        return MemoryMealRecommender.recommend(
+            meals: allMeals,
+            targets: targets,
+            consumed: consumed
+        )
+    }
+
     var body: some View {
         NavigationStack {
-            VStack(spacing: 0) {
-                CalendarStripView(selectedDate: $selectedDate, dotDates: mealDates)
-                    .padding(.top, 8)
-                    .padding(.bottom, 12)
+            // One List owns the whole screen so calendar, macros, picks, and meals
+            // share a single scroll rather than a nested List fighting a VStack.
+            List {
+                Section {
+                    CalendarStripView(selectedDate: $selectedDate, dotDates: mealDates)
+                        .listRowInsets(EdgeInsets(top: 8, leading: 8, bottom: 4, trailing: 8))
+                        .listRowSeparator(.hidden)
+                        .listRowBackground(Color.clear)
+                }
 
-                macroSummary
+                Section {
+                    MacroPillsView(
+                        consumed: mealsForDate.reduce(Macros.zero) { $0.adding($1.macros) },
+                        target: planService.targets(for: selectedDate, context: context),
+                        activeMacro: $activeMacroDetail
+                    )
+                    .listRowInsets(EdgeInsets(top: 4, leading: 8, bottom: 8, trailing: 8))
+                    .listRowSeparator(.hidden)
+                    .listRowBackground(Color.clear)
+                }
 
-                memoryRecommendationsSection
+                if !recommendationResult.meals.isEmpty || !recommendationResult.snacks.isEmpty {
+                    recommendationsSection
+                }
 
-                // Pantry, Meal Prep and Recipes are destinations, not views of today.
-                // As segments they cost a control row above every meal list and
-                // truncated badly at large text sizes.
-                mealListSection
+                Section {
+                    if mealsForDate.isEmpty {
+                        EmptyStateView(
+                            icon: "fork.knife",
+                            title: "No Meals",
+                            subtitle: "Tap + to log your first meal for this day",
+                            actionTitle: "Add Meal"
+                        ) {
+                            showAddMeal = true
+                        }
+                        .listRowInsets(EdgeInsets())
+                        .listRowSeparator(.hidden)
+                        .listRowBackground(Color.clear)
+                        .frame(minHeight: 220)
+                    } else {
+                        ForEach(mealsForDate, id: \.syncKey) { meal in
+                            Button {
+                                mealEditToken = EditableMealToken(meal)
+                            } label: {
+                                MealRow(meal: meal)
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel("\(meal.name), \(meal.macros.calories) calories")
+                            .accessibilityHint("Opens meal editor")
+                            .swipeActions(edge: .trailing, allowsFullSwipe: true) {
+                                Button(role: .destructive) {
+                                    deleteMeal(meal)
+                                } label: {
+                                    Label("Delete", systemImage: "trash")
+                                }
+                            }
+                        }
+                    }
+                } header: {
+                    Text(mealsForDate.isEmpty ? "Meals" : "Logged (\(mealsForDate.count))")
+                }
             }
+            .listStyle(.plain)
+            .scrollDismissesKeyboard(.interactively)
             .navigationTitle("Meals")
             .coachToolbarItem()
             .navigationDestination(for: MealsDestination.self) { destination in
@@ -63,6 +124,8 @@ struct MealsView: View {
                         showAddMeal = true
                     } label: {
                         Image(systemName: "plus.circle.fill")
+                            .frame(minWidth: 44, minHeight: 44)
+                            .contentShape(Rectangle())
                     }
                     .accessibilityLabel("Add meal")
                 }
@@ -79,6 +142,8 @@ struct MealsView: View {
                         }
                     } label: {
                         Image(systemName: "ellipsis.circle")
+                            .frame(minWidth: 44, minHeight: 44)
+                            .contentShape(Rectangle())
                     }
                     .accessibilityLabel("More meal tools")
                 }
@@ -97,147 +162,125 @@ struct MealsView: View {
             }
             .refreshable {
                 guard let engine = syncEngine else { return }
-                try? await engine.fetchAndApply()
+                do {
+                    try await engine.fetchAndApply()
+                    refreshError = nil
+                } catch {
+                    refreshError = error.localizedDescription
+                }
+            }
+            .alert("Couldn't refresh meals", isPresented: Binding(
+                get: { refreshError != nil },
+                set: { if !$0 { refreshError = nil } }
+            )) {
+                Button("Try Again") {
+                    Task {
+                        guard let engine = syncEngine else { return }
+                        do {
+                            try await engine.fetchAndApply()
+                            refreshError = nil
+                        } catch {
+                            refreshError = error.localizedDescription
+                        }
+                    }
+                }
+                Button("OK", role: .cancel) {}
+            } message: {
+                Text(refreshError ?? "")
             }
             .macroDetailOverlay($activeMacroDetail)
         }
     }
 
-    private var macroSummary: some View {
-        let consumed = mealsForDate.reduce(Macros.zero) { $0.adding($1.macros) }
-        let targets = planService.targets(for: selectedDate, context: context)
-        return MacroPillsView(consumed: consumed, target: targets, activeMacro: $activeMacroDetail)
-            .padding(.horizontal)
-            .padding(.top, 12)
-            .padding(.bottom, 8)
-    }
-
-    private var memoryRecommendationsSection: some View {
-        let consumed = mealsForDate.reduce(Macros.zero) { $0.adding($1.macros) }
-        let targets = planService.targets(for: selectedDate, context: context)
-        let result = MemoryMealRecommender.recommend(
-            meals: allMeals,
-            targets: targets,
-            consumed: consumed
-        )
+    @ViewBuilder
+    private var recommendationsSection: some View {
+        let result = recommendationResult
         let items = recTab == .meal ? result.meals : result.snacks
 
-        return Group {
-            if !result.meals.isEmpty || !result.snacks.isEmpty {
-                VStack(alignment: .leading, spacing: 8) {
-                    HStack {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text("Recommended for you")
-                                .font(.subheadline.weight(.semibold))
-                            Text("From your history · \(result.budget.calories) cal left")
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                        }
-                        Spacer()
-                        Picker("Category", selection: $recTab) {
-                            Text("Meals").tag(RecommendationCategory.meal)
-                            Text("Snacks").tag(RecommendationCategory.snack)
-                        }
-                        .pickerStyle(.segmented)
-                        .frame(maxWidth: 180)
-                    }
-                    .padding(.horizontal)
-
-                    if items.isEmpty {
-                        Text(recTab == .snack
-                             ? "Log a few snacks to get picks here."
-                             : "No meal matches right now.")
+        Section {
+            VStack(alignment: .leading, spacing: 8) {
+                HStack {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Recommended for you")
+                            .font(.subheadline.weight(.semibold))
+                        Text("From your history · \(result.budget.calories) cal left")
                             .font(.caption)
                             .foregroundStyle(.secondary)
-                            .padding(.horizontal)
-                    } else {
-                        ScrollView(.horizontal, showsIndicators: false) {
-                            HStack(spacing: 10) {
-                                ForEach(items) { item in
-                                    Button {
-                                        addMealPrefill = item
-                                        showAddMeal = true
-                                    } label: {
-                                        VStack(alignment: .leading, spacing: 4) {
-                                            Text(item.name)
-                                                .font(.subheadline.weight(.medium))
-                                                .lineLimit(2)
-                                                .multilineTextAlignment(.leading)
-                                            Text("\(item.macros.calories) cal · P \(Int(item.macros.protein))g")
-                                                .font(.caption)
-                                                .foregroundStyle(.secondary)
-                                            Text(item.fitReason)
-                                                .font(.caption2)
-                                                .foregroundStyle(.tertiary)
-                                                .lineLimit(1)
-                                        }
-                                        .frame(width: 150, alignment: .leading)
-                                        .padding(10)
-                                        .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 12))
+                    }
+                    Spacer()
+                    Picker("Category", selection: $recTab) {
+                        Text("Meals").tag(RecommendationCategory.meal)
+                        Text("Snacks").tag(RecommendationCategory.snack)
+                    }
+                    .pickerStyle(.segmented)
+                    .frame(maxWidth: 180)
+                }
+
+                if items.isEmpty {
+                    Text(recTab == .snack
+                         ? "Log a few snacks to get picks here."
+                         : "No meal matches right now.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                } else {
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 10) {
+                            ForEach(items) { item in
+                                Button {
+                                    addMealPrefill = item
+                                    showAddMeal = true
+                                } label: {
+                                    VStack(alignment: .leading, spacing: 4) {
+                                        Text(item.name)
+                                            .font(.subheadline.weight(.medium))
+                                            .lineLimit(2)
+                                            .multilineTextAlignment(.leading)
+                                        Text("\(item.macros.calories) cal · P \(Int(item.macros.protein))g")
+                                            .font(.caption)
+                                            .foregroundStyle(.secondary)
+                                        Text(item.fitReason)
+                                            .font(.caption2)
+                                            .foregroundStyle(.tertiary)
+                                            .lineLimit(1)
                                     }
-                                    .buttonStyle(.plain)
+                                    .frame(width: 150, alignment: .leading)
+                                    .padding(10)
+                                    .frame(minHeight: 44, alignment: .topLeading)
+                                    .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 12))
                                 }
+                                .buttonStyle(.plain)
+                                .accessibilityLabel("\(item.name), \(item.macros.calories) calories")
+                                .accessibilityHint("Logs this recommendation")
                             }
-                            .padding(.horizontal)
                         }
                     }
                 }
-                .padding(.vertical, 8)
             }
+            .padding(.vertical, 4)
+            .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 16))
+            .listRowSeparator(.hidden)
+            .listRowBackground(Color.clear)
         }
     }
 
-    private var mealListSection: some View {
-        Group {
-            if mealsForDate.isEmpty {
-                EmptyStateView(
-                    icon: "fork.knife",
-                    title: "No Meals",
-                    subtitle: "Tap + to log your first meal for this day",
-                    actionTitle: "Add Meal"
-                ) {
-                    showAddMeal = true
-                }
-            } else {
-                List {
-                    ForEach(mealsForDate, id: \.syncKey) { meal in
-                        Button {
-                            mealEditToken = EditableMealToken(meal)
-                        } label: {
-                            MealRow(meal: meal)
-                        }
-                        .buttonStyle(.plain)
-                        .swipeActions(edge: .trailing, allowsFullSwipe: true) {
-                            Button(role: .destructive) {
-                                PendingMealDeletions.record(id: meal.id, date: meal.date)
-                                context.delete(meal)
-                                do {
-                                    try context.save()
-                                    Task { @MainActor in
-                                        await syncEngine?.markDirty()
-                                    }
-                                    Task { @MainActor in
-                                        await Task.yield()
-                                        Haptics.impact(.rigid)
-                                        MealChangeNotifier.postLocalMealsChanged()
-                                        ToastCenter.show("Meal deleted", type: .info)
-                                    }
-                                } catch {
-                                    // The row snaps back with no explanation otherwise —
-                                    // a swipe that silently did nothing reads as a bug.
-                                    context.rollback()
-                                    Haptics.error()
-                                    ToastCenter.show("Couldn't delete that meal — try again", type: .error)
-                                }
-                            } label: {
-                                Label("Delete", systemImage: "trash")
-                            }
-                        }
-                    }
-                }
-                .listStyle(.plain)
-                .scrollDismissesKeyboard(.interactively)
+    private func deleteMeal(_ meal: MealEntry) {
+        PendingMealDeletions.record(id: meal.id, date: meal.date)
+        context.delete(meal)
+        do {
+            try context.save()
+            Task { @MainActor in
+                await syncEngine?.markDirty()
             }
+            Task { @MainActor in
+                await Task.yield()
+                Haptics.impact(.rigid)
+                MealChangeNotifier.postLocalMealsChanged()
+                ToastCenter.show("Meal deleted", type: .info)
+            }
+        } catch {
+            context.rollback()
+            Haptics.error()
+            ToastCenter.show("Couldn't delete that meal — try again", type: .error)
         }
     }
 }

@@ -13,6 +13,7 @@ struct CoachChatView: View {
     @State private var scrollProxy: ScrollViewProxy?
     @State private var sendError: String?
     @State private var isRegeneratingPlan = false
+    @State private var showClearConfirm = false
     @State private var speechTranscription = MealSpeechTranscription()
     @FocusState private var isInputFocused: Bool
 
@@ -21,6 +22,11 @@ struct CoachChatView: View {
             ScrollViewReader { proxy in
                 ScrollView {
                     LazyVStack(spacing: 12) {
+                        if coachService.messages.isEmpty && !coachService.isResponding {
+                            emptyCoachState
+                                .padding(.top, 48)
+                        }
+
                         ForEach(coachService.messages, id: \.id) { message in
                             MessageBubble(message: message)
                                 .id(message.id)
@@ -51,6 +57,8 @@ struct CoachChatView: View {
                                 Spacer()
                             }
                             .padding(.horizontal)
+                            .accessibilityElement(children: .combine)
+                            .accessibilityLabel("Ref is thinking")
                         }
                     }
                     .padding()
@@ -81,10 +89,13 @@ struct CoachChatView: View {
                 ToolbarItem(placement: .topBarTrailing) {
                     Menu {
                         Button("Clear History", role: .destructive) {
-                            coachService.clearHistory(context: context)
+                            showClearConfirm = true
                         }
+                        .disabled(coachService.messages.isEmpty)
                     } label: {
                         Image(systemName: "ellipsis.circle")
+                            .frame(minWidth: 44, minHeight: 44)
+                            .contentShape(Rectangle())
                     }
                     .accessibilityLabel("Chat options")
                 }
@@ -104,9 +115,30 @@ struct CoachChatView: View {
                 get: { sendError != nil },
                 set: { if !$0 { sendError = nil } }
             )) {
+                Button("Try Again") {
+                    let text = messageText
+                    guard !text.isEmpty else {
+                        sendError = nil
+                        return
+                    }
+                    sendError = nil
+                    Task { await sendCoachMessage(text) }
+                }
                 Button("OK", role: .cancel) {}
             } message: {
                 Text(sendError ?? "")
+            }
+            .confirmationDialog(
+                "Clear chat history?",
+                isPresented: $showClearConfirm,
+                titleVisibility: .visible
+            ) {
+                Button("Clear History", role: .destructive) {
+                    coachService.clearHistory(context: context)
+                }
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                Text("This removes your conversation with Ref on this device.")
             }
             .overlay {
                 if isRegeneratingPlan || planService.isGenerating {
@@ -126,6 +158,45 @@ struct CoachChatView: View {
                 }
             }
         }
+    }
+
+    private var emptyCoachState: some View {
+        VStack(spacing: 16) {
+            Image(systemName: "bubble.left.and.bubble.right")
+                .font(.system(size: 40))
+                .foregroundStyle(Color.appAccent.opacity(0.8))
+                .accessibilityHidden(true)
+            Text("Ask Ref")
+                .font(.title3.weight(.semibold))
+            Text("Meal ideas, workout swaps, recovery tips — Ref answers from your plan and history.")
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+            VStack(spacing: 8) {
+                suggestionChip("What should I eat next?")
+                suggestionChip("Swap today’s workout for home")
+                suggestionChip("Am I hitting protein this week?")
+            }
+            .padding(.top, 4)
+        }
+        .padding(.horizontal, 24)
+        .frame(maxWidth: .infinity)
+        .accessibilityElement(children: .contain)
+    }
+
+    private func suggestionChip(_ text: String) -> some View {
+        Button {
+            messageText = text
+            isInputFocused = true
+        } label: {
+            Text(text)
+                .font(.subheadline)
+                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                .padding(.horizontal, 14)
+                .background(Color.recompSurface, in: RoundedRectangle(cornerRadius: 12))
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Suggested prompt: \(text)")
     }
 
     private var inputBar: some View {
@@ -152,6 +223,8 @@ struct CoachChatView: View {
                         .font(.title3)
                         .foregroundStyle(speechTranscription.isRecording ? Color.appError : Color.appAccent)
                         .symbolEffect(.pulse, isActive: speechTranscription.isRecording)
+                        .frame(minWidth: 44, minHeight: 44)
+                        .contentShape(Rectangle())
                 }
                 .accessibilityLabel(speechTranscription.isRecording ? "Stop recording" : "Start voice input")
                 .onChange(of: speechTranscription.isRecording) { wasRecording, isNowRecording in
@@ -173,33 +246,13 @@ struct CoachChatView: View {
                     let text = messageText
                     messageText = ""
                     isInputFocused = false
-                    Task {
-                        do {
-                            try await coachService.sendMessage(text, context: context)
-                            if coachService.shouldRegeneratePlan {
-                                isRegeneratingPlan = true
-                                defer { isRegeneratingPlan = false }
-                                _ = try await planService.regeneratePlan(
-                                    context: context,
-                                    options: coachService.pendingRegenerateOptions
-                                )
-                            }
-                            await syncEngine?.markDirty()
-                            _ = await syncEngine?.syncNow()
-                            try? await syncEngine?.fetchAndApply()
-                            auth.refreshCurrentUserFromStore()
-                        } catch {
-                            sendError =
-                                (error as? LocalizedError)?.errorDescription
-                                ?? (error as? APIError)?.errorDescription
-                                ?? error.localizedDescription
-                            messageText = text
-                        }
-                    }
+                    Task { await sendCoachMessage(text) }
                 } label: {
                     Image(systemName: "arrow.up.circle.fill")
                         .font(.title2)
                         .foregroundStyle(messageText.isEmpty ? Color.recompMuted : Color.appAccent)
+                        .frame(minWidth: 44, minHeight: 44)
+                        .contentShape(Rectangle())
                 }
                 .accessibilityLabel("Send message")
                 .disabled(messageText.isEmpty || coachService.isResponding)
@@ -208,6 +261,31 @@ struct CoachChatView: View {
             .padding(.vertical, 10)
         }
         .background(.regularMaterial)
+    }
+
+    @MainActor
+    private func sendCoachMessage(_ text: String) async {
+        do {
+            try await coachService.sendMessage(text, context: context)
+            if coachService.shouldRegeneratePlan {
+                isRegeneratingPlan = true
+                defer { isRegeneratingPlan = false }
+                _ = try await planService.regeneratePlan(
+                    context: context,
+                    options: coachService.pendingRegenerateOptions
+                )
+            }
+            await syncEngine?.markDirty()
+            _ = await syncEngine?.syncNow()
+            try? await syncEngine?.fetchAndApply()
+            auth.refreshCurrentUserFromStore()
+        } catch {
+            sendError =
+                (error as? LocalizedError)?.errorDescription
+                ?? (error as? APIError)?.errorDescription
+                ?? error.localizedDescription
+            messageText = text
+        }
     }
 }
 
@@ -232,6 +310,9 @@ struct MessageBubble: View {
                     .font(.caption2)
                     .foregroundStyle(.secondary)
             }
+            .accessibilityElement(children: .combine)
+            .accessibilityLabel(isUser ? "You" : "Ref")
+            .accessibilityValue(message.content)
 
             if !isUser { Spacer(minLength: 60) }
         }

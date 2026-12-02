@@ -9,41 +9,32 @@ struct ResearchView: View {
 
     var body: some View {
         VStack(spacing: 16) {
-            HStack {
+            HStack(spacing: 8) {
                 TextField("Search nutrition & fitness research...", text: $query)
                     .textFieldStyle(.roundedBorder)
                     .focused($isSearchFocused)
                     .submitLabel(.search)
                     .onSubmit { search() }
+                    .accessibilityLabel("Research search")
 
                 Button {
                     search()
                 } label: {
                     Image(systemName: "magnifyingglass")
+                        .frame(minWidth: 44, minHeight: 44)
+                        .contentShape(Rectangle())
                 }
+                .accessibilityLabel("Search research")
                 .disabled(query.isEmpty || researchService.isSearching)
             }
             .padding(.horizontal)
 
             if researchService.isSearching {
-                VStack(alignment: .leading, spacing: 20) {
-                    TextSkeleton(lines: 4)
-                    TextSkeleton(lines: 3)
-                }
-                .padding()
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-                .accessibilityLabel("Searching research")
+                AsyncStateView(kind: .loading(message: "Searching research…"))
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
             } else if let error = searchError {
-                VStack(spacing: 8) {
-                    Image(systemName: "exclamationmark.triangle")
-                        .foregroundStyle(Color.appError)
-                    Text(error)
-                        .font(.caption)
-                        .foregroundStyle(Color.appError)
-                        .multilineTextAlignment(.center)
-                }
-                .padding()
-                .frame(maxHeight: .infinity)
+                AsyncStateView(kind: .error(message: error, retryTitle: "Try Again", retry: { search() }))
+                    .frame(maxHeight: .infinity)
             } else if let result = researchService.result {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 16) {
@@ -65,7 +56,10 @@ struct ResearchView: View {
                                             Image(systemName: "arrow.up.right.square")
                                                 .font(.caption)
                                         }
+                                        .frame(minHeight: 44)
                                     }
+                                    .accessibilityLabel("Source: \(source.title)")
+                                    .accessibilityHint("Opens in browser")
                                 }
                             }
                         }

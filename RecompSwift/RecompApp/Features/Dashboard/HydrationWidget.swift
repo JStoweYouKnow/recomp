@@ -93,13 +93,13 @@ struct HydrationWidget: View {
         } label: {
             Text(label)
                 .font(.caption2.weight(.medium))
-                .padding(.horizontal, 8)
-                .padding(.vertical, 4)
+                .frame(minWidth: 44, minHeight: 44)
                 .background(
                     (isSubtract ? Color.red : Color.appAccent).opacity(0.1),
                     in: Capsule()
                 )
                 .foregroundStyle(isSubtract ? Color.red : Color.appAccent)
+                .contentShape(Capsule())
         }
         .buttonStyle(.plain)
         .accessibilityLabel(isSubtract ? "Remove \(-ml) milliliters" : "Add \(ml) milliliters")
