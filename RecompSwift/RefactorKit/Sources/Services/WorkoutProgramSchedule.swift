@@ -49,9 +49,8 @@ public enum WorkoutProgramSchedule {
 
         if wp.count > 7 {
             if let anchor = plan.workoutPlan.programWeek1Start,
-               let anchorDay = DateHelpers.date(from: anchor) {
+               DateHelpers.date(from: anchor) != nil {
                 let selectedMonday = mondayWeekStart(containing: date)
-                let anchorMonday = mondayWeekStart(containing: anchorDay)
                 let programWeek = WorkoutScheduleService.effectiveProgramWeek(
                     for: plan,
                     weekStartMonday: DateHelpers.dateString(from: selectedMonday),
@@ -100,9 +99,8 @@ public enum WorkoutProgramSchedule {
         let wp = plan.workoutPlan.weeklyPlan
         if wp.count > 7 {
             if let anchor = plan.workoutPlan.programWeek1Start,
-               let anchorDay = DateHelpers.date(from: anchor) {
+               DateHelpers.date(from: anchor) != nil {
                 let selectedMonday = mondayWeekStart(containing: selectedDate)
-                let anchorMonday = mondayWeekStart(containing: anchorDay)
                 var programWeek = WorkoutScheduleService.effectiveProgramWeek(
                     for: plan,
                     weekStartMonday: DateHelpers.dateString(from: selectedMonday),

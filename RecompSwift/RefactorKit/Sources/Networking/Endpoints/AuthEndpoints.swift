@@ -1,6 +1,6 @@
 import Foundation
 
-public enum AuthAPI: APIEndpoint {
+public enum AuthAPI: APIEndpoint, Sendable {
     case register(SignUpPayload)
     case login(email: String, password: String)
     case me
@@ -64,7 +64,7 @@ private struct ResetPasswordPayload: Encodable {
     let newPassword: String
 }
 
-public struct AuthResponse: Decodable {
+public struct AuthResponse: Decodable, Sendable {
     let authenticated: Bool
     let profile: UserProfileDTO?
     let userId: String?

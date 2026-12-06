@@ -2,7 +2,7 @@ import Foundation
 import SwiftData
 
 @Model
-public final class Milestone: @unchecked Sendable {
+public final class Milestone {
     @Attribute(.unique) public var id: String
     public var milestoneType: MilestoneType
     public var earnedAt: Date

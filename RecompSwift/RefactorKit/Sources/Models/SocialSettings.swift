@@ -2,7 +2,7 @@ import Foundation
 import SwiftData
 
 @Model
-public final class SocialSettings: @unchecked Sendable {
+public final class SocialSettings {
     @Attribute(.unique) public var id: String
     public var visibility: ProfileVisibility
     public var username: String?
@@ -127,7 +127,7 @@ public struct RecoveryAssessment: Codable, Sendable {
 }
 
 @Model
-public final class PantryItem: @unchecked Sendable {
+public final class PantryItem {
     @Attribute(.unique) public var id: String
     public var name: String
     public var category: PantryCategory
@@ -191,7 +191,7 @@ public struct MealPrepRecipe: Codable, Identifiable, Sendable {
 }
 
 @Model
-public final class MealPrepPlan: @unchecked Sendable {
+public final class MealPrepPlan {
     @Attribute(.unique) public var id: String
     public var weekStart: String
     public var recipes: [MealPrepRecipe]

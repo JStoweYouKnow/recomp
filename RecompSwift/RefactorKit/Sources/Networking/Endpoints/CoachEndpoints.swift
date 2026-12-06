@@ -1,6 +1,6 @@
 import Foundation
 
-public enum CoachAPI: APIEndpoint {
+public enum CoachAPI: APIEndpoint, Sendable {
     case chat(message: String, history: [CoachMessageDTO], context: RicoContextPayload? = nil, stream: Bool = false)
     case checkIn(payload: CoachCheckInRequest)
     case confront(payload: CoachConfrontRequest)
@@ -85,7 +85,7 @@ public struct CoachMessageDTO: Codable, Sendable {
     let at: String?
 }
 
-public struct CoachChatResponse: Decodable {
+public struct CoachChatResponse: Decodable, Sendable {
     public let reply: String
     /// Tool actions Rico returned — each entry is decoded best-effort so one malformed action does not break meal logging / chat.
     public let actions: [RicoAction]

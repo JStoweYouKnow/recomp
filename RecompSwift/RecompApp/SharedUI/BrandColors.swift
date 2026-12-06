@@ -45,6 +45,7 @@ public extension Color {
 
 public extension LinearGradient {
     /// Primary olive gradient used for progress fills, buttons.
+    @MainActor
     static let appAccentGradient = LinearGradient(
         colors: [Color.appSage, Color.appAccent],
         startPoint: .leading,
@@ -52,6 +53,7 @@ public extension LinearGradient {
     )
 
     /// Warm terracotta gradient — used when approaching / exceeding a limit.
+    @MainActor
     static let appWarningGradient = LinearGradient(
         colors: [Color.appTerracotta, Color.appError],
         startPoint: .leading,

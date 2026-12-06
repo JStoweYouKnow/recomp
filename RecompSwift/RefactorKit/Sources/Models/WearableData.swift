@@ -2,7 +2,7 @@ import Foundation
 import SwiftData
 
 @Model
-public final class WearableConnection: @unchecked Sendable {
+public final class WearableConnection {
     @Attribute(.unique) public var id: String
     public var provider: WearableProvider
     public var connectedAt: Date
@@ -17,7 +17,7 @@ public final class WearableConnection: @unchecked Sendable {
 }
 
 @Model
-public final class WearableDaySummary: @unchecked Sendable {
+public final class WearableDaySummary {
     @Attribute(.unique) public var id: String
     public var date: String
     public var provider: WearableProvider

@@ -1,6 +1,6 @@
 import Foundation
 
-public enum GroupAPI: APIEndpoint {
+public enum GroupAPI: APIEndpoint, Sendable {
     case list
     case create(payload: CreateGroupPayload)
     case discover
@@ -46,7 +46,7 @@ public enum GroupAPI: APIEndpoint {
     }
 }
 
-public struct CreateGroupPayload: Encodable {
+public struct CreateGroupPayload: Encodable, Sendable {
     public let name: String
     public let description: String
     public let goalType: String
@@ -71,7 +71,7 @@ public struct CreateGroupPayload: Encodable {
     }
 }
 
-public struct ProgressUpdatePayload: Encodable {
+public struct ProgressUpdatePayload: Encodable, Sendable {
     let xp: Int
     let streakLength: Int
     let macroHitRate: Double
@@ -86,7 +86,7 @@ public struct ChallengeJoinPayload: Encodable {
     let challengeId: String
 }
 
-public enum ChallengeAPI: APIEndpoint {
+public enum ChallengeAPI: APIEndpoint, Sendable {
     case list
     case create(payload: CreateChallengePayload)
     case join(id: String)

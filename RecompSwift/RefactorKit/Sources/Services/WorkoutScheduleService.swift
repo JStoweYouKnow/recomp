@@ -59,7 +59,7 @@ public enum WorkoutScheduleService {
         today: String = DateHelpers.todayString(),
         lookbackDays: Int = 14
     ) -> [MissedSession] {
-        var known = Set((plan.workoutPlan.missedSessions ?? []).map(\.id))
+        let known = Set((plan.workoutPlan.missedSessions ?? []).map(\.id))
         var found: [MissedSession] = []
 
         for i in 1...lookbackDays {
@@ -205,7 +205,7 @@ public enum WorkoutScheduleService {
         plan: FitnessPlan,
         at: String = catchUpBannerDismissedTimestamp()
     ) -> FitnessPlan {
-        var copy = plan
+        let copy = plan
         copy.workoutPlan.catchUpBannerDismissedAt = at
         return copy
     }

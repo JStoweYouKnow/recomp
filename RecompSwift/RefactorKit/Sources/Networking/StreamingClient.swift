@@ -1,6 +1,6 @@
 import Foundation
 
-public struct VoiceStreamResponse: Decodable {
+public struct VoiceStreamResponse: Decodable, Sendable {
     let type: String?
     let text: String?
     let audio: String?
@@ -19,7 +19,7 @@ public actor StreamingClient {
         self.session = URLSession(configuration: config)
     }
 
-    public func streamNDJSON<T: Decodable>(
+    public func streamNDJSON<T: Decodable & Sendable>(
         url: URL,
         body: Data?,
         as type: T.Type

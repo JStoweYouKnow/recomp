@@ -1,7 +1,7 @@
 import Foundation
 
 /// Mirrors `POST /api/biofeedback/insights` (see `recomp/src/app/api/biofeedback/insights/route.ts`).
-public enum BiofeedbackAPI: APIEndpoint {
+public enum BiofeedbackAPI: APIEndpoint, Sendable {
     case insights(payload: BiofeedbackInsightsRequest)
 
     public var path: String { "/api/biofeedback/insights" }

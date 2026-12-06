@@ -2,7 +2,7 @@ import Foundation
 import SwiftData
 
 @Model
-public final class ActivityLogEntry: @unchecked Sendable {
+public final class ActivityLogEntry {
     @Attribute(.unique) public var id: String
     public var date: String
     public var entryType: String

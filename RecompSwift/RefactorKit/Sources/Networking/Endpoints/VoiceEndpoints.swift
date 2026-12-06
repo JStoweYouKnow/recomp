@@ -1,6 +1,6 @@
 import Foundation
 
-public enum VoiceAPI: APIEndpoint {
+public enum VoiceAPI: APIEndpoint, Sendable {
     case parse(text: String)
     case sonicStream
     case onboardingExtract(text: String)

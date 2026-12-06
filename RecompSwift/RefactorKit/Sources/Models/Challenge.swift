@@ -11,7 +11,7 @@ public struct ChallengeParticipant: Codable, Identifiable, Hashable, Sendable {
 }
 
 @Model
-public final class Challenge: @unchecked Sendable {
+public final class Challenge {
     @Attribute(.unique) public var id: String
     public var type: ChallengeType
     public var title: String

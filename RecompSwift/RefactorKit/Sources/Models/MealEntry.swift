@@ -2,7 +2,7 @@ import Foundation
 import SwiftData
 
 @Model
-public final class MealEntry: @unchecked Sendable {
+public final class MealEntry {
     /// Row identity for sync (matches server `MEAL#date#id`); `id` alone is not unique across dates.
     @Attribute(.unique) public var syncKey: String
     public var id: String

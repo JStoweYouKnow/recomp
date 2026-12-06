@@ -14,7 +14,7 @@ public struct BodyScanPhotos: Codable, Sendable {
 }
 
 @Model
-public final class BodyScan: @unchecked Sendable {
+public final class BodyScan {
     @Attribute(.unique) public var id: String
     public var date: String
     public var photos: BodyScanPhotos

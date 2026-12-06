@@ -1,6 +1,6 @@
 import Foundation
 
-public enum WearableAPI: APIEndpoint {
+public enum WearableAPI: APIEndpoint, Sendable {
     case ouraConnect(token: String)
     case ouraData
     case ouraDisconnect

@@ -1,6 +1,6 @@
 import Foundation
 
-public enum MealAPI: APIEndpoint {
+public enum MealAPI: APIEndpoint, Sendable {
     case suggest(profile: UserProfileDTO, date: String)
     case analyzePhoto
     case analyzeReceipt
@@ -51,28 +51,28 @@ public enum MealAPI: APIEndpoint {
     }
 }
 
-public struct MealSuggestPayload: Encodable {
+public struct MealSuggestPayload: Encodable, Sendable {
     let profile: UserProfileDTO
     let date: String
 }
 
-public struct SmartSuggestPayload: Encodable {
+public struct SmartSuggestPayload: Encodable, Sendable {
     let profile: UserProfileDTO
     let recentMeals: [String]
     let pantryItems: [String]?
     let date: String
 }
 
-public struct MealPlanPayload: Encodable {
+public struct MealPlanPayload: Encodable, Sendable {
     let profile: UserProfileDTO
     let preferences: [String: String]?
 }
 
-public struct MealSuggestionResponse: Decodable {
+public struct MealSuggestionResponse: Decodable, Sendable {
     public let suggestions: [SuggestedMeal]
 }
 
-public struct SuggestedMeal: Decodable, Identifiable {
+public struct SuggestedMeal: Decodable, Identifiable, Sendable {
     public var id: String { name }
     public let name: String
     public let description: String?
@@ -80,7 +80,7 @@ public struct SuggestedMeal: Decodable, Identifiable {
     public let mealType: String?
 }
 
-public struct PhotoAnalysisResponse: Decodable {
+public struct PhotoAnalysisResponse: Decodable, Sendable {
     public let meals: [SuggestedMeal]
 }
 
@@ -111,7 +111,7 @@ public struct RestaurantPicks: Decodable, Hashable, Sendable {
     public let items: [MenuPick]
 }
 
-public struct NutritionLookupResponse: Decodable {
+public struct NutritionLookupResponse: Decodable, Sendable {
     public let name: String
     public let macros: Macros
     public let confidence: String?
@@ -146,14 +146,14 @@ public struct NutritionLookupResponse: Decodable {
     }
 }
 
-public struct RecipeParseResponse: Decodable {
+public struct RecipeParseResponse: Decodable, Sendable {
     public let name: String
     public let servings: Int?
     public let macros: Macros
     public let ingredients: [String]?
 }
 
-public struct RecipeSuggestPayload: Encodable {
+public struct RecipeSuggestPayload: Encodable, Sendable {
     public let macroTargets: Macros
     public let todayMacros: Macros
     public let goal: String?
@@ -175,7 +175,7 @@ public struct RecipeSuggestPayload: Encodable {
     }
 }
 
-public struct ScoredRecipeSuggestion: Decodable, Identifiable {
+public struct ScoredRecipeSuggestion: Decodable, Identifiable, Sendable {
     public var id: String
     public let name: String
     public let calories: Int
@@ -188,11 +188,11 @@ public struct ScoredRecipeSuggestion: Decodable, Identifiable {
     public let fitReason: String
 }
 
-public struct RecipeSuggestResponse: Decodable {
+public struct RecipeSuggestResponse: Decodable, Sendable {
     public let suggestions: [ScoredRecipeSuggestion]
 }
 
-public struct RecipeSaveResponse: Decodable {
+public struct RecipeSaveResponse: Decodable, Sendable {
     public let recipe: SavedRecipeDTO
     public let savedCount: Int
 }

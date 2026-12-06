@@ -2,17 +2,17 @@ import Foundation
 
 // MARK: - User Profile Enums
 
-public enum Gender: String, Codable, CaseIterable, Identifiable {
+public enum Gender: String, Codable, Sendable, CaseIterable, Identifiable {
     case male, female, other
     public var id: String { rawValue }
 }
 
-public enum FitnessLevel: String, Codable, CaseIterable, Identifiable {
+public enum FitnessLevel: String, Codable, Sendable, CaseIterable, Identifiable {
     case beginner, intermediate, advanced, athlete
     public var id: String { rawValue }
 }
 
-public enum FitnessGoal: String, Codable, CaseIterable, Identifiable {
+public enum FitnessGoal: String, Codable, Sendable, CaseIterable, Identifiable {
     case loseWeight = "lose_weight"
     case maintain
     case buildMuscle = "build_muscle"
@@ -20,22 +20,22 @@ public enum FitnessGoal: String, Codable, CaseIterable, Identifiable {
     public var id: String { rawValue }
 }
 
-public enum ActivityLevel: String, Codable, CaseIterable, Identifiable {
+public enum ActivityLevel: String, Codable, Sendable, CaseIterable, Identifiable {
     case sedentary, light, moderate, active
     case veryActive = "very_active"
     public var id: String { rawValue }
 }
 
-public enum MeasurementSystem: String, Codable, CaseIterable {
+public enum MeasurementSystem: String, Codable, Sendable, CaseIterable {
     case us, metric
 }
 
-public enum WorkoutLocation: String, Codable, CaseIterable, Identifiable {
+public enum WorkoutLocation: String, Codable, Sendable, CaseIterable, Identifiable {
     case home, gym, outside
     public var id: String { rawValue }
 }
 
-public enum WorkoutEquipment: String, Codable, CaseIterable, Identifiable {
+public enum WorkoutEquipment: String, Codable, Sendable, CaseIterable, Identifiable {
     case bodyweight
     case freeWeights = "free_weights"
     case barbells
@@ -48,27 +48,27 @@ public enum WorkoutEquipment: String, Codable, CaseIterable, Identifiable {
     public var id: String { rawValue }
 }
 
-public enum WorkoutTimeframe: String, Codable, CaseIterable {
+public enum WorkoutTimeframe: String, Codable, Sendable, CaseIterable {
     case morning, afternoon, evening, flexible
 }
 
 // MARK: - Meal Enums
 
-public enum MealType: String, Codable, CaseIterable, Identifiable {
+public enum MealType: String, Codable, Sendable, CaseIterable, Identifiable {
     case breakfast, lunch, dinner, snack
     public var id: String { rawValue }
 }
 
 // MARK: - Wearable Enums
 
-public enum WearableProvider: String, Codable, CaseIterable, Identifiable {
+public enum WearableProvider: String, Codable, Sendable, CaseIterable, Identifiable {
     case oura, fitbit, apple, garmin, android, scale
     public var id: String { rawValue }
 }
 
 // MARK: - Milestone Enums
 
-public enum MilestoneType: String, Codable, CaseIterable, Identifiable {
+public enum MilestoneType: String, Codable, Sendable, CaseIterable, Identifiable {
     case firstMeal = "first_meal"
     case mealStreak3 = "meal_streak_3"
     case mealStreak7 = "meal_streak_7"
@@ -131,21 +131,21 @@ public enum MilestoneType: String, Codable, CaseIterable, Identifiable {
 
 // MARK: - Activity Enums
 
-public enum ActivityType: String, Codable, CaseIterable {
+public enum ActivityType: String, Codable, Sendable, CaseIterable {
     case workout, walking, running, cycling, swimming
     case hiit, yoga, sports
     case manualLabor = "manual_labor"
     case other
 }
 
-public enum SedentaryType: String, Codable, CaseIterable {
+public enum SedentaryType: String, Codable, Sendable, CaseIterable {
     case deskWork = "desk_work"
     case gaming
     case watchingTV = "watching_tv"
     case nap, travel, other
 }
 
-public enum ActivityCategory: Codable {
+public enum ActivityCategory: Codable, Sendable {
     case activity(ActivityType)
     case sedentary(SedentaryType)
 
@@ -172,23 +172,23 @@ public enum ActivityCategory: Codable {
 
 // MARK: - Social & Groups
 
-public enum ProfileVisibility: String, Codable, CaseIterable, Identifiable {
+public enum ProfileVisibility: String, Codable, Sendable, CaseIterable, Identifiable {
     case badgesOnly = "badges_only"
     case badgesStats = "badges_stats"
     case fullTransparency = "full_transparency"
     public var id: String { rawValue }
 }
 
-public enum GroupAccessMode: String, Codable, CaseIterable {
+public enum GroupAccessMode: String, Codable, Sendable, CaseIterable {
     case open
     case inviteOnly = "invite_only"
 }
 
-public enum GroupTrackingMode: String, Codable, CaseIterable {
+public enum GroupTrackingMode: String, Codable, Sendable, CaseIterable {
     case aggregate, leaderboard, both
 }
 
-public enum GroupGoalType: String, Codable, CaseIterable, Identifiable {
+public enum GroupGoalType: String, Codable, Sendable, CaseIterable, Identifiable {
     case loseWeight = "lose_weight"
     case buildMuscle = "build_muscle"
     case consistency
@@ -197,13 +197,13 @@ public enum GroupGoalType: String, Codable, CaseIterable, Identifiable {
     public var id: String { rawValue }
 }
 
-public enum GroupRole: String, Codable {
+public enum GroupRole: String, Codable, Sendable {
     case owner, member
 }
 
 // MARK: - Cooking App
 
-public enum CookingAppProvider: String, Codable, CaseIterable, Identifiable {
+public enum CookingAppProvider: String, Codable, Sendable, CaseIterable, Identifiable {
     case whisk, mealime, yummly, paprika, cronometer
     case myfitnesspal, loseit, recipekeeper, nytcooking, custom
     public var id: String { rawValue }
@@ -211,7 +211,7 @@ public enum CookingAppProvider: String, Codable, CaseIterable, Identifiable {
 
 // MARK: - Hydration
 
-public enum HydrationSource: String, Codable, CaseIterable {
+public enum HydrationSource: String, Codable, Sendable, CaseIterable {
     case water, coffee, tea
     case sportsDrink = "sports_drink"
     case other
@@ -219,7 +219,7 @@ public enum HydrationSource: String, Codable, CaseIterable {
 
 // MARK: - Fasting
 
-public enum FastingProtocol: String, Codable, CaseIterable, Identifiable {
+public enum FastingProtocol: String, Codable, Sendable, CaseIterable, Identifiable {
     case sixteenEight = "16:8"
     case eighteenSix = "18:6"
     case twentyFour = "20:4"
@@ -228,7 +228,7 @@ public enum FastingProtocol: String, Codable, CaseIterable, Identifiable {
     public var id: String { rawValue }
 }
 
-public enum FastingPhase: String, Codable {
+public enum FastingPhase: String, Codable, Sendable {
     case fed
     case earlyFasting = "early_fasting"
     case fatBurning = "fat_burning"
@@ -238,7 +238,7 @@ public enum FastingPhase: String, Codable {
 
 // MARK: - Challenge
 
-public enum ChallengeMetric: String, Codable, CaseIterable {
+public enum ChallengeMetric: String, Codable, Sendable, CaseIterable {
     case mealStreak = "meal_streak"
     case macroAccuracy = "macro_accuracy"
     case workoutCompletion = "workout_completion"
@@ -246,38 +246,38 @@ public enum ChallengeMetric: String, Codable, CaseIterable {
     case xpGained = "xp_gained"
 }
 
-public enum ChallengeStatus: String, Codable {
+public enum ChallengeStatus: String, Codable, Sendable {
     case pending, active, completed, cancelled
 }
 
-public enum ChallengeType: String, Codable {
+public enum ChallengeType: String, Codable, Sendable {
     case solo, group, duel
 }
 
 // MARK: - Music
 
-public enum MusicProvider: String, Codable, CaseIterable {
+public enum MusicProvider: String, Codable, Sendable, CaseIterable {
     case spotify
     case appleMusic = "apple_music"
 }
 
 // MARK: - Pantry
 
-public enum PantryCategory: String, Codable, CaseIterable, Identifiable {
+public enum PantryCategory: String, Codable, Sendable, CaseIterable, Identifiable {
     case protein, carb, fat, produce, dairy, spice, other
     public var id: String { rawValue }
 }
 
 // MARK: - Supplements
 
-public enum SupplementFrequency: String, Codable, CaseIterable {
+public enum SupplementFrequency: String, Codable, Sendable, CaseIterable {
     case daily
     case twiceDaily = "twice_daily"
     case weekly
     case asNeeded = "as_needed"
 }
 
-public enum SupplementTiming: String, Codable, CaseIterable {
+public enum SupplementTiming: String, Codable, Sendable, CaseIterable {
     case morning, afternoon, evening
     case withMeals = "with_meals"
     case beforeBed = "before_bed"
@@ -285,33 +285,33 @@ public enum SupplementTiming: String, Codable, CaseIterable {
 
 // MARK: - Blood Work
 
-public enum BloodWorkStatus: String, Codable {
+public enum BloodWorkStatus: String, Codable, Sendable {
     case low, normal, high
 }
 
 // MARK: - Recovery
 
-public enum RecoveryLevel: String, Codable {
+public enum RecoveryLevel: String, Codable, Sendable {
     case low, moderate, high, optimal
 }
 
-public enum ImpactType: String, Codable {
+public enum ImpactType: String, Codable, Sendable {
     case positive, negative, neutral
 }
 
 // MARK: - Coach
 
-public enum CoachPersona: String, Codable, CaseIterable, Identifiable {
+public enum CoachPersona: String, Codable, Sendable, CaseIterable, Identifiable {
     case `default`, motivator, scientist, toughLove, chillFriend
     public var id: String { rawValue }
 }
 
-public enum CoachMessageRole: String, Codable {
+public enum CoachMessageRole: String, Codable, Sendable {
     case user, assistant
 }
 
 // MARK: - Confidence
 
-public enum ConfidenceLevel: String, Codable {
+public enum ConfidenceLevel: String, Codable, Sendable {
     case high, medium, low
 }

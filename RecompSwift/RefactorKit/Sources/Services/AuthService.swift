@@ -2,6 +2,12 @@ import Foundation
 import SwiftData
 import Observation
 
+/// Holds the session-expired observer so `AuthService.deinit` can remove it.
+/// The token is not `Sendable`, and a stored `var` on `@Observable` cannot be `nonisolated`.
+private final class SessionExpiryObserverBox: @unchecked Sendable {
+    var token: NSObjectProtocol?
+}
+
 @MainActor
 @Observable
 public final class AuthService {
@@ -13,14 +19,13 @@ public final class AuthService {
 
     private let api: APIClient
     private var modelContext: ModelContext?
-    /// Written once in `init` and only read in the nonisolated `deinit`; `nonisolated(unsafe)`
-    /// lets `deinit` remove the observer without a main-actor hop. The token is effectively
-    /// immutable after init, so this is safe.
-    private nonisolated(unsafe) var sessionExpiryObserver: NSObjectProtocol?
+    /// Created before `init` so the registration closure can capture `self` after every
+    /// stored property exists. Read from the nonisolated `deinit` to remove the token.
+    private nonisolated let sessionExpiryObserver = SessionExpiryObserverBox()
 
     public init(api: APIClient = .shared) {
         self.api = api
-        sessionExpiryObserver = NotificationCenter.default.addObserver(
+        sessionExpiryObserver.token = NotificationCenter.default.addObserver(
             forName: .recompSessionExpired,
             object: nil,
             queue: .main
@@ -30,8 +35,8 @@ public final class AuthService {
     }
 
     deinit {
-        if let sessionExpiryObserver {
-            NotificationCenter.default.removeObserver(sessionExpiryObserver)
+        if let token = sessionExpiryObserver.token {
+            NotificationCenter.default.removeObserver(token)
         }
     }
 

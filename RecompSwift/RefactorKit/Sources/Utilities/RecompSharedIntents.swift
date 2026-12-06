@@ -10,9 +10,9 @@ import SwiftData
 // MARK: - Calories remaining (read-only, no app launch)
 
 public struct CaloriesRemainingIntent: AppIntent {
-    public static var title: LocalizedStringResource = "Calories Remaining"
-    public static var description = IntentDescription("Check how many calories you have left today.")
-    public static var openAppWhenRun = false
+    public static let title: LocalizedStringResource = "Calories Remaining"
+    public static let description = IntentDescription("Check how many calories you have left today.")
+    public static let openAppWhenRun = false
 
     public init() {}
 
@@ -32,9 +32,9 @@ public struct CaloriesRemainingIntent: AppIntent {
 // MARK: - Log water (writes to the shared store, no app launch)
 
 public struct LogWaterIntent: AppIntent {
-    public static var title: LocalizedStringResource = "Log Water"
-    public static var description = IntentDescription("Log water to Recomp.")
-    public static var openAppWhenRun = false
+    public static let title: LocalizedStringResource = "Log Water"
+    public static let description = IntentDescription("Log water to Recomp.")
+    public static let openAppWhenRun = false
 
     @Parameter(title: "Amount (ml)", default: 250)
     public var amountMl: Int
@@ -70,9 +70,9 @@ public struct LogWaterIntent: AppIntent {
 // MARK: - Start today's workout (opens the app on the Workouts tab)
 
 public struct StartTodaysWorkoutIntent: AppIntent {
-    public static var title: LocalizedStringResource = "Start Today's Workout"
-    public static var description = IntentDescription("Open Recomp to today's workout.")
-    public static var openAppWhenRun = true
+    public static let title: LocalizedStringResource = "Start Today's Workout"
+    public static let description = IntentDescription("Open Recomp to today's workout.")
+    public static let openAppWhenRun = true
 
     public init() {}
 

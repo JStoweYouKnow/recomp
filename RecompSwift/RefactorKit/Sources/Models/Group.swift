@@ -2,7 +2,7 @@ import Foundation
 import SwiftData
 
 @Model
-public final class Group: @unchecked Sendable {
+public final class Group {
     @Attribute(.unique) public var id: String
     public var name: String
     public var descriptionText: String
@@ -43,7 +43,7 @@ public final class Group: @unchecked Sendable {
 }
 
 @Model
-public final class GroupMembership: @unchecked Sendable {
+public final class GroupMembership {
     @Attribute(.unique) public var id: String
     public var groupId: String
     public var groupName: String
@@ -60,7 +60,7 @@ public final class GroupMembership: @unchecked Sendable {
 }
 
 @Model
-public final class GroupMessage: @unchecked Sendable {
+public final class GroupMessage {
     @Attribute(.unique) public var id: String
     public var groupId: String
     public var authorId: String

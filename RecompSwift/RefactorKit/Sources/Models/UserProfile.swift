@@ -2,7 +2,7 @@ import Foundation
 import SwiftData
 
 @Model
-public final class UserProfile: @unchecked Sendable {
+public final class UserProfile {
     @Attribute(.unique) public var id: String
     public var name: String
     public var email: String?

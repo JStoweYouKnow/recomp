@@ -210,7 +210,7 @@ struct RootView: View {
             guard phase == .active, mainShellReady, auth.isAuthenticated, let engine = syncEngine else { return }
             Task {
                 // Background catch-up — do not block the visible shell on a full pull.
-                engine.scheduleFetchAndApply()
+                await engine.scheduleFetchAndApply()
                 if PendingIntentSync.consume() {
                     await engine.markDirty()
                     _ = await engine.syncNow()

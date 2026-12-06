@@ -1,6 +1,6 @@
 import Foundation
 
-public enum ResearchAPI: APIEndpoint {
+public enum ResearchAPI: APIEndpoint, Sendable {
     case search(query: String)
 
     public var path: String { "/api/research" }
@@ -14,12 +14,12 @@ public enum ResearchAPI: APIEndpoint {
     }
 }
 
-public struct ResearchResponse: Decodable {
+public struct ResearchResponse: Decodable, Sendable {
     public let answer: String
     public let sources: [ResearchSource]?
 }
 
-public struct ResearchSource: Decodable, Identifiable {
+public struct ResearchSource: Decodable, Identifiable, Sendable {
     public var id: String { url }
     public let title: String
     public let url: String

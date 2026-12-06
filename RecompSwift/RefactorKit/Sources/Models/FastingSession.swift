@@ -2,7 +2,7 @@ import Foundation
 import SwiftData
 
 @Model
-public final class FastingSession: @unchecked Sendable {
+public final class FastingSession {
     @Attribute(.unique) public var id: String
     public var startTime: Date
     public var endTime: Date?

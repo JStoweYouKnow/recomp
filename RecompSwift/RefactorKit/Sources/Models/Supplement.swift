@@ -2,7 +2,7 @@ import Foundation
 import SwiftData
 
 @Model
-public final class Supplement: @unchecked Sendable {
+public final class Supplement {
     @Attribute(.unique) public var id: String
     public var name: String
     public var dosage: String

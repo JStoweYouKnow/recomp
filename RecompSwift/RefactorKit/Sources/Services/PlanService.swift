@@ -49,7 +49,7 @@ public final class PlanService {
         requestProfile.programWeeks = totalWeeks > 1 ? totalWeeks : nil
 
         let dto: FitnessPlanDTO = try await api.request(PlanAPI.generate(profile: requestProfile))
-        var plan = mapPlan(dto)
+        let plan = mapPlan(dto)
         plan.synced = false
         context.insert(plan)
         try? context.save()

@@ -18,7 +18,7 @@ public actor SyncEngine {
         debounceTask = Task {
             try? await Task.sleep(for: debounceInterval)
             guard !Task.isCancelled else { return }
-            await performSync()
+            _ = await performSync()
         }
     }
 
@@ -41,10 +41,10 @@ public actor SyncEngine {
     /// for dates present in the server map, preserving in-progress days not yet on the server.
     public func fetchAndApply() async throws {
         if await syncService.hasPendingChanges {
-            await performSync()
+            _ = await performSync()
         }
         try await syncService.fetchAndApply()
-        await performSync()
+        _ = await performSync()
     }
 
     /// Debounced `fetchAndApply()` for manual refresh (`recompScheduleDataSync`), e.g. catch-up banner sync.

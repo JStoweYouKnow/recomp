@@ -1,6 +1,6 @@
 import Foundation
 
-public enum WorkoutAPI: APIEndpoint {
+public enum WorkoutAPI: APIEndpoint, Sendable {
     case exerciseSearch(name: String)
     case exerciseGif(id: String)
     case recoveryAdjust(payload: RecoveryPayload)
@@ -124,7 +124,7 @@ public struct WorkoutAdaptResult: Sendable {
     }
 }
 
-public struct WorkoutImportResponse: Decodable {
+public struct WorkoutImportResponse: Decodable, Sendable {
     public let workout: WorkoutDay
     public let days: [WorkoutDay]?
     public let programTitle: String?
@@ -147,18 +147,8 @@ public struct WorkoutImportResult: Sendable {
     }
 }
 
-public struct RecoveryPayload: Encodable {
+public struct RecoveryPayload: Encodable, Sendable {
     let biofeedback: [String: Int]
-    let wearableData: [String: Any]?
-
-    public func encode(to encoder: Encoder) throws {
-        var container = encoder.container(keyedBy: CodingKeys.self)
-        try container.encode(biofeedback, forKey: .biofeedback)
-    }
-
-    enum CodingKeys: String, CodingKey {
-        case biofeedback
-    }
 }
 
 public struct ExerciseSearchResult: Decodable, Identifiable, Sendable {

@@ -2,7 +2,7 @@ import Foundation
 
 /// Tombstones for meals removed locally until the server acknowledges the delete.
 public enum PendingMealDeletions {
-    private static let defaults = RecompAppGroupDefaults.shared
+    nonisolated(unsafe) private static let defaults = RecompAppGroupDefaults.shared
     private static var key: String { RecompUserDefaultsKeys.pendingMealDeletionsJSON }
 
     public struct Entry: Codable, Sendable, Equatable {

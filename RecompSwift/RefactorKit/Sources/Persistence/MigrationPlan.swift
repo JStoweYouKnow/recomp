@@ -12,6 +12,6 @@ public enum RefactorMigrationPlan: SchemaMigrationPlan {
 }
 
 public enum RefactorSchemaV1: VersionedSchema {
-    public static var versionIdentifier = Schema.Version(1, 0, 0)
+    public static let versionIdentifier = Schema.Version(1, 0, 0)
     public static var models: [any PersistentModel.Type] { RefactorSchema.models }
 }

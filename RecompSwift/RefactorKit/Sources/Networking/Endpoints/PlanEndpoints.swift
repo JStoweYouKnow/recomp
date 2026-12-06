@@ -1,6 +1,6 @@
 import Foundation
 
-public enum PlanAPI: APIEndpoint {
+public enum PlanAPI: APIEndpoint, Sendable {
     case generate(profile: UserProfileDTO)
     case generateWorkouts(GenerateWorkoutsRequest)
     case adjust(
@@ -169,11 +169,11 @@ public struct FitnessPlanDTO: Codable, Sendable {
     public var reasoning: String?
 }
 
-public struct AdjustResponse: Decodable {
+public struct AdjustResponse: Decodable, Sendable {
     public let suggestion: AdjustSuggestion
 }
 
-public struct AdjustSuggestion: Decodable {
+public struct AdjustSuggestion: Decodable, Sendable {
     public let newTargets: Macros?
     public let explanation: String
     public let changes: [String]?

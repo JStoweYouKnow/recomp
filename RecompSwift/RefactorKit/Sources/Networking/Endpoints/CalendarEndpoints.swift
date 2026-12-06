@@ -1,6 +1,6 @@
 import Foundation
 
-public enum CalendarAPI: APIEndpoint {
+public enum CalendarAPI: APIEndpoint, Sendable {
     case generateToken
     case feed(token: String)
 

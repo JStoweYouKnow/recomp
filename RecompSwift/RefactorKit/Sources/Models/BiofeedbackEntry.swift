@@ -2,7 +2,7 @@ import Foundation
 import SwiftData
 
 @Model
-public final class BiofeedbackEntry: @unchecked Sendable {
+public final class BiofeedbackEntry {
     @Attribute(.unique) public var id: String
     public var date: String
     public var time: String

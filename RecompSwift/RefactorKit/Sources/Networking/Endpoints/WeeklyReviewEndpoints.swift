@@ -2,7 +2,7 @@ import Foundation
 
 /// `POST /api/agent/weekly-review` only (no GET).
 /// Uses `WeeklyReviewGeneratePayload` defined in PushEndpoints.swift.
-public enum WeeklyReviewAPI: APIEndpoint {
+public enum WeeklyReviewAPI: APIEndpoint, Sendable {
     case generate(payload: WeeklyReviewGeneratePayload)
 
     public var path: String { "/api/agent/weekly-review" }

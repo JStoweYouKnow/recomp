@@ -1,6 +1,6 @@
 import Foundation
 
-public enum SocialAPI: APIEndpoint {
+public enum SocialAPI: APIEndpoint, Sendable {
     case getSettings
     case updateSettings(visibility: String, username: String?)
     case checkUsername(username: String)

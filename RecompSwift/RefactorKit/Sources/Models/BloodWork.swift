@@ -21,7 +21,7 @@ public struct BloodWorkMarker: Codable, Identifiable, Sendable {
 }
 
 @Model
-public final class BloodWork: @unchecked Sendable {
+public final class BloodWork {
     @Attribute(.unique) public var id: String
     public var date: String
     public var markers: [BloodWorkMarker]

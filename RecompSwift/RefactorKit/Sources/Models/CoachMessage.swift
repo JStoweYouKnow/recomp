@@ -2,7 +2,7 @@ import Foundation
 import SwiftData
 
 @Model
-public final class CoachMessage: @unchecked Sendable {
+public final class CoachMessage {
     @Attribute(.unique) public var id: String
     public var role: CoachMessageRole
     public var content: String

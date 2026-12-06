@@ -2,7 +2,7 @@ import Foundation
 import SwiftData
 
 @Model
-public final class FitnessPlan: @unchecked Sendable {
+public final class FitnessPlan {
     @Attribute(.unique) public var id: String
     public var userId: String
     public var createdAt: Date

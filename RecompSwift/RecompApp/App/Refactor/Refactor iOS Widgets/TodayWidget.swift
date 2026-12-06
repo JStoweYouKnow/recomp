@@ -418,7 +418,7 @@ struct LogWaterControl: ControlWidget {
 
 struct LogWaterControlConfiguration: ControlConfigurationIntent {
     static let title: LocalizedStringResource = "Water Amount"
-    static var description = IntentDescription("Choose how much water one tap logs.")
+    static let description = IntentDescription("Choose how much water one tap logs.")
 
     @Parameter(title: "Amount (ml)", default: 250)
     var amountMl: Int

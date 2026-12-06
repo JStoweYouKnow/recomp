@@ -685,7 +685,7 @@ public final class WorkoutService {
 
     public func assessRecovery(biofeedback: [String: Int]) async throws -> RecoveryAssessment {
         return try await api.request(
-            WorkoutAPI.recoveryAdjust(payload: RecoveryPayload(biofeedback: biofeedback, wearableData: nil))
+            WorkoutAPI.recoveryAdjust(payload: RecoveryPayload(biofeedback: biofeedback))
         )
     }
 

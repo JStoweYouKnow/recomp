@@ -28,7 +28,7 @@ public struct MetabolicHistoryEntry: Codable, Sendable {
 }
 
 @Model
-public final class MetabolicModel: @unchecked Sendable {
+public final class MetabolicModel {
     @Attribute(.unique) public var id: String
     public var estimatedTDEE: Double
     public var confidence: Double

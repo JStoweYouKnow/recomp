@@ -1,6 +1,6 @@
 import Foundation
 
-public enum ActAPI: APIEndpoint {
+public enum ActAPI: APIEndpoint, Sendable {
     case grocery(items: [String])
     case nutrition(food: String)
     case status
@@ -31,7 +31,7 @@ public enum ActAPI: APIEndpoint {
     }
 }
 
-public struct GrocerySearchResult: Decodable, Identifiable {
+public struct GrocerySearchResult: Decodable, Identifiable, Sendable {
     public var id: String { title }
     let title: String
     let price: String?
@@ -39,12 +39,12 @@ public struct GrocerySearchResult: Decodable, Identifiable {
     let imageUrl: String?
 }
 
-public struct GroceryResponse: Decodable {
+public struct GroceryResponse: Decodable, Sendable {
     let results: [GrocerySearchResult]?
     let fallbackUrl: String?
 }
 
-public struct NutritionResponse: Decodable {
+public struct NutritionResponse: Decodable, Sendable {
     let food: String
     let macros: Macros?
     let source: String?

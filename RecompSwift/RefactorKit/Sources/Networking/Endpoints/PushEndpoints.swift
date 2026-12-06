@@ -1,6 +1,6 @@
 import Foundation
 
-public enum PushAPI: APIEndpoint {
+public enum PushAPI: APIEndpoint, Sendable {
     case subscribeExpo(token: String)
     case unsubscribeExpo(token: String)
     case status
@@ -29,7 +29,7 @@ public enum PushAPI: APIEndpoint {
     }
 }
 
-public enum MiscAPI: APIEndpoint {
+public enum MiscAPI: APIEndpoint, Sendable {
     case dataSync(payload: SyncPayload)
     case dataFetch
     case imageGenerate(prompt: String)
@@ -744,7 +744,7 @@ public struct FeedbackPayload: Encodable {
     let text: String
 }
 
-public struct ImageGenerateResponse: Decodable {
+public struct ImageGenerateResponse: Decodable, Sendable {
     let imageUrl: String?
     let imageBase64: String?
 }

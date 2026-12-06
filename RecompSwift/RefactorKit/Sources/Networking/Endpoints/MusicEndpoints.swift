@@ -1,6 +1,6 @@
 import Foundation
 
-public enum MusicAPI: APIEndpoint {
+public enum MusicAPI: APIEndpoint, Sendable {
     case suggest(workoutFocus: String, provider: String?)
 
     public var path: String { "/api/music/suggest" }

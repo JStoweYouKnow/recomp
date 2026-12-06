@@ -2,7 +2,7 @@ import Foundation
 import SwiftData
 
 @Model
-public final class HydrationEntry: @unchecked Sendable {
+public final class HydrationEntry {
     @Attribute(.unique) public var id: String
     public var date: String
     public var time: String

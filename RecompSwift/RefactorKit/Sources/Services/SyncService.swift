@@ -50,7 +50,7 @@ public actor SyncService: ModelActor {
         syncTask = Task {
             try? await Task.sleep(for: .milliseconds(800))
             guard !Task.isCancelled, isDirty else { return }
-            await syncNow()
+            _ = await syncNow()
         }
     }
 
@@ -103,9 +103,12 @@ public actor SyncService: ModelActor {
                 )
             }()
 
-            let planModel = plans.first
+            let planId = plans.first?.id
+            let workoutPlan = plans.first?.workoutPlan
             let workoutMerged = await MainActor.run {
-                WorkoutService.shared.webWorkoutProgressMergedForSync(plan: planModel)
+                WorkoutService.shared.webWorkoutProgressMergedForSync(
+                    plan: Self.planForWorkoutSync(id: planId, workoutPlan: workoutPlan)
+                )
             }
             let workoutPayload: [String: String]? = workoutMerged.isEmpty ? nil : workoutMerged
             let setLogPayload: [WorkoutSetLogDTO]? = {
@@ -416,9 +419,14 @@ public actor SyncService: ModelActor {
             try await applyMealPullFromServer(mealDTOsFromServer, skipDeletions: racedWithConcurrentPush)
         }
 
-        let planForWorkouts = (try? modelContext.fetch(FetchDescriptor<FitnessPlan>()))?.first
+        let syncedPlan = (try? modelContext.fetch(FetchDescriptor<FitnessPlan>()))?.first
+        let syncedPlanId = syncedPlan?.id
+        let syncedWorkoutPlan = syncedPlan?.workoutPlan
         await MainActor.run {
-            WorkoutService.shared.replaceWebProgressFromServer(response.workoutProgress ?? [:], plan: planForWorkouts)
+            WorkoutService.shared.replaceWebProgressFromServer(
+                response.workoutProgress ?? [:],
+                plan: Self.planForWorkoutSync(id: syncedPlanId, workoutPlan: syncedWorkoutPlan)
+            )
         }
         if let remoteLogs = response.workoutSetLogs {
             WorkoutSetLogStorage.replaceFromServer(remoteLogs)
@@ -487,6 +495,18 @@ public actor SyncService: ModelActor {
             history: m.history.map {
                 MetabolicHistoryEntryDTO(date: $0.date, tdee: $0.tdee, confidence: $0.confidence)
             }
+        )
+    }
+
+    /// Builds a throwaway plan on the caller's actor from sendable fields.
+    /// Call this on the main actor so the model object never crosses actors.
+    private nonisolated static func planForWorkoutSync(id: String?, workoutPlan: WorkoutPlan?) -> FitnessPlan? {
+        guard let id, let workoutPlan else { return nil }
+        return FitnessPlan(
+            id: id,
+            userId: "",
+            dietPlan: DietPlan(dailyTargets: .zero),
+            workoutPlan: workoutPlan
         )
     }
 
@@ -786,7 +806,7 @@ extension BiofeedbackEntry {
 }
 
 public extension FitnessPlanDTO {
-    public init(from plan: FitnessPlan, iso8601: ISO8601DateFormatter) {
+    init(from plan: FitnessPlan, iso8601: ISO8601DateFormatter) {
         self.init(
             id:        plan.id,
             userId:    plan.userId,

@@ -123,7 +123,7 @@ public struct WorkoutExercise: Codable, Identifiable, Hashable, Sendable {
         }
 
         var value = 0
-        var scanner = Scanner(string: s)
+        let scanner = Scanner(string: s)
         if scanner.scanInt(&value) {
             return clamp(value)
         }
