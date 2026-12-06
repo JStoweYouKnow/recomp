@@ -307,9 +307,11 @@ public struct LogMealPayload: Decodable, Sendable {
     public let carbs: Double
     public let fat: Double
     public let mealType: MealType?
+    /// Set when the server already replaced the model's guess with a published lookup.
+    public let macroSource: String?
 
     enum CodingKeys: String, CodingKey {
-        case id, date, name, calories, protein, carbs, fat, mealType
+        case id, date, name, calories, protein, carbs, fat, mealType, macroSource
     }
 
     /// Bedrock payloads can omit fields or use integers — keep meal logging resilient.
@@ -334,6 +336,16 @@ public struct LogMealPayload: Decodable, Sendable {
         } else {
             mealType = nil
         }
+        let rawSource = try c.decodeIfPresent(String.self, forKey: .macroSource)?
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        macroSource = rawSource.flatMap { $0.isEmpty ? nil : $0 }
+    }
+
+    /// True when these numbers already came from a nutrition lookup, not the model's guess.
+    public var usesPublishedMacros: Bool {
+        guard let macroSource else { return false }
+        let source = macroSource.lowercased()
+        return !source.isEmpty && source != "estimated" && source != "model"
     }
 
     private nonisolated static func readDouble(

@@ -141,7 +141,7 @@ public final class CoachService {
 
         var applyResult = RicoApplyResult()
         if !actions.isEmpty {
-            applyResult = applyActions(actions, modelContext: context)
+            applyResult = await applyActions(actions, modelContext: context)
         } else if Self.replyClaimsMealLogged(replyText) {
             Self.logger.warning("Rico reply claims meal logged but actions array was empty")
         }
@@ -345,6 +345,25 @@ public final class CoachService {
         return lower.contains("i've logged") || lower.contains("i logged") || lower.contains("logged your meal")
     }
 
+    /// The model often repeats one macro guess. Use a published lookup unless the server already did.
+    private func macrosForLoggedMeal(_ payload: LogMealPayload) async -> Macros {
+        if payload.usesPublishedMacros { return payload.asMacros }
+        let name = payload.name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty, name.caseInsensitiveCompare("Meal") != .orderedSame else {
+            return payload.asMacros
+        }
+        do {
+            let response: NutritionLookupResponse = try await api.request(MealAPI.lookupNutritionWeb(query: name))
+            let lookedUp = response.macros
+            if lookedUp.calories > 0 || lookedUp.protein > 0 || lookedUp.carbs > 0 || lookedUp.fat > 0 {
+                return lookedUp
+            }
+        } catch {
+            Self.logger.error("Ref nutrition lookup failed: \(error.localizedDescription, privacy: .public)")
+        }
+        return payload.asMacros
+    }
+
     private func toExercisePayload(_ ex: WorkoutExercise) -> RicoExercisePayload {
         RicoExercisePayload(name: ex.name, sets: ex.sets, reps: ex.reps, notes: ex.notes)
     }
@@ -352,7 +371,7 @@ public final class CoachService {
     // MARK: - Action Application
 
     @discardableResult
-    private func applyActions(_ actions: [RicoAction], modelContext: ModelContext) -> RicoApplyResult {
+    private func applyActions(_ actions: [RicoAction], modelContext: ModelContext) async -> RicoApplyResult {
         var result = RicoApplyResult()
 
         for action in actions {
@@ -376,7 +395,7 @@ public final class CoachService {
                     date: mealDate,
                     mealType: payload.mealType ?? .snack,
                     name: payload.name,
-                    macros: payload.asMacros,
+                    macros: await macrosForLoggedMeal(payload),
                     synced: false
                 )
                 modelContext.insert(entry)

@@ -548,14 +548,26 @@ public actor SyncService: ModelActor {
             }
 
             let localAfter = try ctx.fetch(FetchDescriptor<MealEntry>())
-            var knownKeys = Set(localAfter.map(\.syncKey))
+            var knownKeys = Set(localAfter.map { Self.normalizedStoredKey($0.syncKey) })
+            var localByKey: [String: MealEntry] = [:]
+            for meal in localAfter {
+                localByKey[Self.normalizedStoredKey(meal.syncKey)] = meal
+            }
 
             for dto in mealDTOs {
                 let key = Self.mealSyncKey(date: dto.date, id: dto.id)
-                guard !knownKeys.contains(key) else { continue }
+                if knownKeys.contains(key) {
+                    // A synced row can still be stale: The Ref used to save the model's
+                    // guess, then the server replaced it. Don't push that guess back.
+                    if let existing = localByKey[key], existing.synced, existing.macros != dto.macros {
+                        existing.macros = dto.macros
+                    }
+                    continue
+                }
                 if let meal = MealEntry(dto: dto, iso8601: formatter) {
                     ctx.insert(meal)
                     knownKeys.insert(key)
+                    localByKey[key] = meal
                 }
             }
             try ctx.save()

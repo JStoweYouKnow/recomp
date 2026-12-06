@@ -34,7 +34,7 @@ public enum MealAPI: APIEndpoint {
         case .suggest(let profile, let date):
             return AnyEncodable(MealSuggestPayload(profile: profile, date: date))
         case .lookupNutritionWeb(let query):
-            return AnyEncodable(["query": query])
+            return AnyEncodable(["food": query])
         case .parseRecipeUrl(let url):
             return AnyEncodable(["url": url])
         case .saveRecipeFromUrl(let url):
@@ -116,6 +116,34 @@ public struct NutritionLookupResponse: Decodable {
     public let macros: Macros
     public let confidence: String?
     public let source: String?
+
+    enum CodingKeys: String, CodingKey {
+        case name, food, macros, nutrition, confidence, source
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        let decodedName = try c.decodeIfPresent(String.self, forKey: .name)
+        let decodedFood = try c.decodeIfPresent(String.self, forKey: .food)
+        let trimmedName = decodedName?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let trimmedFood = decodedFood?.trimmingCharacters(in: .whitespacesAndNewlines)
+        if let trimmedName, !trimmedName.isEmpty {
+            name = trimmedName
+        } else if let trimmedFood, !trimmedFood.isEmpty {
+            name = trimmedFood
+        } else {
+            name = "Meal"
+        }
+        if let macros = try c.decodeIfPresent(Macros.self, forKey: .macros) {
+            self.macros = macros
+        } else if let nutrition = try c.decodeIfPresent(Macros.self, forKey: .nutrition) {
+            self.macros = nutrition
+        } else {
+            self.macros = .zero
+        }
+        confidence = try c.decodeIfPresent(String.self, forKey: .confidence)
+        source = try c.decodeIfPresent(String.self, forKey: .source)
+    }
 }
 
 public struct RecipeParseResponse: Decodable {

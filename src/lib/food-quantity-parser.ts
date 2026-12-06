@@ -154,6 +154,24 @@ export const COMMON_FOODS: Record<string, { calories: number; protein: number; c
   "protein bar": { calories: 200, protein: 20, carbs: 22, fat: 7, servingNote: "1 bar" },
 };
 
+const PREP_MODIFIERS = new Set([
+  "grilled", "baked", "boiled", "fried", "steamed", "roasted", "roast",
+  "raw", "cooked", "plain", "fresh", "large", "small", "medium",
+  "boneless", "skinless", "whole", "sliced", "diced",
+]);
+
+/**
+ * Exact staple, or that staple with cooking words removed.
+ * "grilled chicken breast" hits. "chicken caesar salad" does not.
+ */
+export function lookupStapleFood(food: string): { calories: number; protein: number; carbs: number; fat: number } | null {
+  const lower = food.toLowerCase().trim();
+  const stripped = lower.split(/\s+/).filter((word) => !PREP_MODIFIERS.has(word)).join(" ");
+  const known = COMMON_FOODS[lower] ?? (stripped !== lower ? COMMON_FOODS[stripped] : undefined);
+  if (!known) return null;
+  return { calories: known.calories, protein: known.protein, carbs: known.carbs, fat: known.fat };
+}
+
 /**
  * Look up a food in the common foods database, trying exact match,
  * then substring match.

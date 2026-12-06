@@ -12,6 +12,12 @@ describe("exactCommonFood", () => {
     expect(exactCommonFood("chipotle chicken burrito")).toBeNull();
     expect(exactCommonFood("chicken caesar salad")).toBeNull();
   });
+
+  it("keeps a cooking word on a single staple", () => {
+    const chicken = exactCommonFood("grilled chicken breast");
+    expect(chicken?.calories).toBe(165);
+    expect(chicken?.protein).toBe(31);
+  });
 });
 
 describe("groundLogMealActionsFast", () => {

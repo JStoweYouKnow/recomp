@@ -8,7 +8,7 @@ import {
   type Message,
   type ToolConfiguration,
 } from "@aws-sdk/client-bedrock-runtime";
-import { groundLogMealActionsFast } from "@/lib/meal-macro-grounding";
+import { groundLogMealActions } from "@/lib/meal-macro-grounding";
 import { NOVA_LITE_MODEL_ID } from "@/lib/nova";
 import { dbDeleteMeal, dbGetMeals, dbGetPlan, dbSaveMeal, dbSavePlan } from "@/lib/db";
 import type { MealEntry, FitnessPlan } from "../types";
@@ -135,10 +135,10 @@ const RICO_TOOLS: ToolConfiguration = {
                 enum: ["breakfast", "lunch", "dinner", "snack"],
                 description: "Meal slot when obvious from user text; defaults to snack",
               },
-              calories: { type: "number" },
-              protein: { type: "number" },
-              carbs: { type: "number" },
-              fat: { type: "number" },
+              calories: { type: "number", description: "Calories for this food only. Never copy the user's daily targets." },
+              protein: { type: "number", description: "Protein grams for this food only" },
+              carbs: { type: "number", description: "Carb grams for this food only" },
+              fat: { type: "number", description: "Fat grams for this food only" },
             },
             required: ["name", "calories", "protein", "carbs", "fat"],
           },
@@ -819,7 +819,9 @@ export async function* invokeRicoStream(input: RicoInput): AsyncGenerator<RicoSt
     }
   }
 
-  const grounded = await groundLogMealActionsFast(result.actions);
+  // Full lookup, not the cache-only pass. iOS saves whatever macros are on this
+  // action and later sync will not replace them with a server-side rewrite.
+  const grounded = await groundLogMealActions(result.actions);
   if (grounded.length > 0) {
     const note = ` Logged ${grounded.join("; ")}.`;
     result.reply = `${result.reply.trim()}${note}`.trim();
@@ -878,8 +880,8 @@ export async function invokeRico(input: RicoInput): Promise<RicoOutput> {
     }
   }
 
-  // Fast path only (staples + cache). Web grounding runs after persist so chat stays snappy.
-  const grounded = await groundLogMealActionsFast(result.actions);
+  // Published nutrition before the action is returned. Clients persist these numbers as-is.
+  const grounded = await groundLogMealActions(result.actions);
   if (grounded.length > 0) {
     result.reply = `${result.reply.trim()} Logged ${grounded.join("; ")}.`.trim();
   }

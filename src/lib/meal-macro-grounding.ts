@@ -1,5 +1,5 @@
 import { dbGetMeals, dbGetNutritionCache, dbSaveMeal, dbSaveNutritionCache } from "@/lib/db";
-import { COMMON_FOODS, parseQuantityAndFood } from "@/lib/food-quantity-parser";
+import { lookupStapleFood, parseQuantityAndFood } from "@/lib/food-quantity-parser";
 import { invokeNovaWithWebGroundingOrFallback } from "@/lib/nova";
 import { mealIdentityKey } from "@/lib/meals-dedupe";
 
@@ -42,10 +42,10 @@ function usable(n: { calories?: number; protein?: number; carbs?: number; fat?: 
   return [n.calories, n.protein, n.carbs, n.fat].some((v) => typeof v === "number" && Number.isFinite(v) && v >= 0);
 }
 
-/** USDA-style common foods only on an exact name, so "chicken salad" is not logged as plain greens. */
+/** Staples only, including "grilled chicken breast". A composed dish is not logged as one ingredient. */
 export function exactCommonFood(name: string): GroundedMacros | null {
   const { quantity, food } = parseQuantityAndFood(name);
-  const known = COMMON_FOODS[food.toLowerCase()];
+  const known = lookupStapleFood(food);
   if (!known) return null;
   return { ...roundMacros(known, quantity), source: "common-foods" };
 }
@@ -76,8 +76,8 @@ export async function groundMealMacrosFast(name: string): Promise<GroundedMacros
 }
 
 /**
- * Full lookup including web grounding. Prefer `groundMealMacrosFast` on the chat
- * critical path and call this after the meal is already saved.
+ * Full lookup including web grounding. The Ref chat waits for this so the
+ * macros on `log_meal` are the ones clients save.
  */
 export async function groundMealMacros(name: string): Promise<GroundedMacros | null> {
   const query = name.trim();
@@ -114,7 +114,11 @@ type LogAction = { type: string; payload: Record<string, unknown> };
 function mealNeedsWebGrounding(action: LogAction): boolean {
   if (action.type !== "log_meal") return false;
   const source = typeof action.payload.macroSource === "string" ? action.payload.macroSource : "";
-  return !source.startsWith("common-foods") && !source.startsWith("cache(");
+  if (!source) return true;
+  if (source.startsWith("common-foods") || source.startsWith("cache(")) return false;
+  // Already replaced with a published lookup — don't search again after the meal is saved.
+  if (/web|usda|openfoodfacts|edamam/i.test(source)) return false;
+  return true;
 }
 
 /**
@@ -146,7 +150,7 @@ export async function groundLogMealActionsFast(
   return notes;
 }
 
-/** @deprecated Prefer groundLogMealActionsFast on the chat path. */
+/** Published lookup for every log_meal action. This is what The Ref returns to clients. */
 export async function groundLogMealActions(
   actions: LogAction[],
   lookup: (name: string) => Promise<GroundedMacros | null> = groundMealMacros,

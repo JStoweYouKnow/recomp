@@ -8,7 +8,7 @@ import {
   getRequestIp,
 } from "@/lib/server-rate-limit";
 import { dbGetNutritionCache, dbSaveNutritionCache } from "@/lib/db";
-import { parseQuantityAndFood, lookupCommonFood } from "@/lib/food-quantity-parser";
+import { parseQuantityAndFood, lookupStapleFood } from "@/lib/food-quantity-parser";
 
 /** Allow up to 60s for web grounding (default Vercel timeout is too short) */
 export const maxDuration = 60;
@@ -56,8 +56,9 @@ export const POST = withRequestLogging("/api/meals/lookup-nutrition-web", async 
   }
 
   try {
-    const { food } = await req.json();
-    const mealName = typeof food === "string" ? food.trim() : "";
+    const body = (await req.json()) as { food?: unknown; query?: unknown };
+    const rawName = typeof body.food === "string" ? body.food : typeof body.query === "string" ? body.query : "";
+    const mealName = rawName.trim();
     if (!mealName) {
       return NextResponse.json({ error: "Food name required" }, { status: 400 });
     }
@@ -75,7 +76,7 @@ export const POST = withRequestLogging("/api/meals/lookup-nutrition-web", async 
     });
 
     // ── 0. Common whole foods first — accurate for rice, chicken, eggs, etc. ──
-    const known = lookupCommonFood(baseFood);
+    const known = lookupStapleFood(baseFood);
     if (known) {
       const nutrition = applyQuantity(known);
       const res = NextResponse.json({
