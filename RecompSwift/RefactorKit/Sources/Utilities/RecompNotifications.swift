@@ -21,6 +21,8 @@ public extension Notification.Name {
     static let recompNavigateToMeals = Notification.Name("recompNavigateToMeals")
     static let recompNavigateToWorkouts = Notification.Name("recompNavigateToWorkouts")
     static let recompNavigateToDashboard = Notification.Name("recompNavigateToDashboard")
+    /// Coach check-in replies open the coach, not the dashboard.
+    static let recompOpenCoach = Notification.Name("recompOpenCoach")
     /// Posted when a recipe URL should be saved (Share sheet / deep link).
     static let recompSaveRecipeURL = Notification.Name("recompSaveRecipeURL")
     /// Posted after saved-recipes change outside SwiftData (e.g. Rico save) to debounce push sync.

@@ -13,6 +13,7 @@ public struct RicoSkippedAction: Sendable {
 
 public struct RicoApplyResult: Sendable {
     public var applied: [String] = []
+    public var loggedMeals: [LoggedMealReceipt] = []
     public var skipped: [RicoSkippedAction] = []
     public var touchedMeals = false
     public var touchedPlan = false
@@ -23,8 +24,9 @@ public struct RicoApplyResult: Sendable {
 
     public var statusSuffix: String? {
         var parts: [String] = []
-        if !applied.isEmpty {
-            parts.append("Applied \(applied.count) change(s).")
+        let planChanges = applied.filter { $0 != "log_meal" }
+        if !planChanges.isEmpty {
+            parts.append("Updated your plan.")
         }
         if !skipped.isEmpty {
             let detail = skipped.map { "\($0.type) (\($0.reason))" }.joined(separator: "; ")

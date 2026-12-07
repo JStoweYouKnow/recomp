@@ -19,6 +19,18 @@ struct PaywallView: View {
         subscriptions.products.first { $0.id == SubscriptionService.monthlyID }
     }
 
+    /// Savings versus twelve monthly charges. Omitted when the prices aren't loaded.
+    private var annualSavingsBadge: String? {
+        guard let annual = annualProduct, let monthly = monthlyProduct, monthly.price > 0 else {
+            return annualProduct == nil ? nil : "Best value"
+        }
+        let fullYear = monthly.price * 12
+        guard fullYear > annual.price else { return "Best value" }
+        let percent = Int(NSDecimalNumber(decimal: (fullYear - annual.price) / fullYear * 100).doubleValue.rounded())
+        guard percent > 0 else { return "Best value" }
+        return "Best value — save \(percent)%"
+    }
+
     var body: some View {
         NavigationStack {
             ScrollView {
@@ -123,7 +135,7 @@ struct PaywallView: View {
             if let annual = annualProduct {
                 PlanCard(
                     product: annual,
-                    badge: "Best Value — Save 44%",
+                    badge: annualSavingsBadge,
                     isSelected: selectedProductID == annual.id
                 ) {
                     selectedProductID = annual.id
@@ -321,7 +333,7 @@ private struct FeatureRow: View {
         HStack(alignment: .top, spacing: 14) {
             Image(systemName: icon)
                 .font(.title3)
-                .foregroundStyle(Color.appAccent)
+                .foregroundStyle(Color.appAccentText)
                 .frame(width: 26)
                 .accessibilityHidden(true)
 
@@ -347,7 +359,7 @@ private struct PlanCard: View {
                     if let badge {
                         Text(badge)
                             .font(.caption2.weight(.bold))
-                            .foregroundStyle(Color.appAccent)
+                            .foregroundStyle(Color.appAccentText)
                     }
                     Text(product.displayName)
                         .font(.subheadline.weight(.semibold))

@@ -14,6 +14,8 @@ public final class CoachService {
     public private(set) var pendingRegenerateOptions = RegeneratePlanOptions.default
     /// Restaurant picks keyed by assistant message id (this session only; the reply text persists).
     public private(set) var restaurantPicks: [String: RestaurantPicks] = [:]
+    /// Meals Ref actually saved, keyed by assistant message id. Persisted so Edit and Undo survive leaving chat.
+    public private(set) var mealReceipts: [String: [LoggedMealReceipt]] = [:]
     /// "\(messageId)#\(pick.name)" for picks already logged from chat.
     public private(set) var loggedPickKeys: Set<String> = []
 
@@ -27,6 +29,7 @@ public final class CoachService {
         let descriptor = FetchDescriptor<CoachMessage>(
             sortBy: [SortDescriptor(\.timestamp)]
         )
+        mealReceipts = MealReceiptStore.load()
         messages = ((try? context.fetch(descriptor)) ?? []).map { message in
             guard message.role == .assistant else { return message }
             let cleaned = RicoReplySanitizer.stripDiagnosticMarkup(message.content)
@@ -146,9 +149,14 @@ public final class CoachService {
             Self.logger.warning("Rico reply claims meal logged but actions array was empty")
         }
 
+        if !applyResult.loggedMeals.isEmpty {
+            mealReceipts[assistantMessage.id] = applyResult.loggedMeals
+            MealReceiptStore.save(mealReceipts)
+        }
+
         if let suffix = applyResult.statusSuffix {
             replyText += suffix
-        } else if Self.replyClaimsMealLogged(replyText), !applyResult.touchedMeals {
+        } else if Self.replyClaimsMealLogged(replyText), applyResult.loggedMeals.isEmpty, !applyResult.touchedMeals {
             replyText +=
                 "\n\nThat meal wasn't saved — Ref didn't return a log action. Try again or add it manually in Meals."
         }
@@ -181,6 +189,18 @@ public final class CoachService {
         do {
             try context.save()
             loggedPickKeys.insert(key)
+            rememberReceipt(
+                LoggedMealReceipt(
+                    id: entry.id,
+                    name: entry.name,
+                    date: entry.date,
+                    mealType: entry.mealType.rawValue,
+                    calories: entry.macros.calories,
+                    protein: entry.macros.protein,
+                    source: "Menu estimate"
+                ),
+                messageId: messageId
+            )
             RecentMealMemory.record(name: entry.name, macros: entry.macros, mealType: entry.mealType)
             MealChangeNotifier.postLocalMealsChanged()
             NotificationCenter.default.post(name: .recompSchedulePushSync, object: nil)
@@ -195,6 +215,8 @@ public final class CoachService {
         }
         messages.removeAll()
         restaurantPicks.removeAll()
+        mealReceipts.removeAll()
+        MealReceiptStore.save([:])
         try? context.save()
         CoachHistoryStore.mergeIntoDefaults(container: context.container)
     }
@@ -345,23 +367,98 @@ public final class CoachService {
         return lower.contains("i've logged") || lower.contains("i logged") || lower.contains("logged your meal")
     }
 
-    /// The model often repeats one macro guess. Use a published lookup unless the server already did.
-    private func macrosForLoggedMeal(_ payload: LogMealPayload) async -> Macros {
-        if payload.usesPublishedMacros { return payload.asMacros }
+    /// Published numbers and a previous log of the same food skip the network lookup.
+    private func macrosForLoggedMeal(_ payload: LogMealPayload) async -> (macros: Macros, source: String) {
+        if payload.usesPublishedMacros {
+            return (payload.asMacros, payload.macroSource ?? "Published nutrition")
+        }
         let name = payload.name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !name.isEmpty, name.caseInsensitiveCompare("Meal") != .orderedSame else {
-            return payload.asMacros
+            return (payload.asMacros, "Estimated")
+        }
+        if let remembered = RecentMealMemory.load().first(where: {
+            $0.name.caseInsensitiveCompare(name) == .orderedSame && ($0.calories > 0 || $0.protein > 0)
+        }) {
+            return (
+                Macros(
+                    calories: remembered.calories,
+                    protein: remembered.protein,
+                    carbs: remembered.carbs,
+                    fat: remembered.fat
+                ),
+                "Your last log"
+            )
         }
         do {
             let response: NutritionLookupResponse = try await api.request(MealAPI.lookupNutritionWeb(query: name))
             let lookedUp = response.macros
             if lookedUp.calories > 0 || lookedUp.protein > 0 || lookedUp.carbs > 0 || lookedUp.fat > 0 {
-                return lookedUp
+                return (lookedUp, response.source ?? "Nutrition database")
             }
         } catch {
             Self.logger.error("Ref nutrition lookup failed: \(error.localizedDescription, privacy: .public)")
         }
-        return payload.asMacros
+        return (payload.asMacros, "Estimated")
+    }
+
+    private func rememberReceipt(_ receipt: LoggedMealReceipt, messageId: String) {
+        var existing = mealReceipts[messageId] ?? []
+        existing.removeAll { $0.id == receipt.id && $0.date == receipt.date }
+        existing.append(receipt)
+        mealReceipts[messageId] = existing
+        MealReceiptStore.save(mealReceipts)
+    }
+
+    /// Removes the saved meal and the receipt. A missing row still clears the card.
+    public func undoLoggedMeal(_ receipt: LoggedMealReceipt, messageId: String, context: ModelContext) {
+        let mealId = receipt.id
+        let mealDate = receipt.date
+        var descriptor = FetchDescriptor<MealEntry>(
+            predicate: #Predicate { $0.id == mealId && $0.date == mealDate }
+        )
+        descriptor.fetchLimit = 1
+        if let meal = (try? context.fetch(descriptor))?.first {
+            PendingMealDeletions.record(id: meal.id, date: meal.date)
+            context.delete(meal)
+            try? context.save()
+            MealChangeNotifier.postLocalMealsChanged()
+            NotificationCenter.default.post(name: .recompSchedulePushSync, object: nil)
+        }
+        var existing = mealReceipts[messageId] ?? []
+        existing.removeAll { $0.id == receipt.id && $0.date == receipt.date }
+        if existing.isEmpty {
+            mealReceipts[messageId] = nil
+        } else {
+            mealReceipts[messageId] = existing
+        }
+        MealReceiptStore.save(mealReceipts)
+    }
+
+    /// Copies the edited row back onto the receipt after the meal sheet closes.
+    public func refreshReceipt(id: String, date: String, messageId: String, context: ModelContext) {
+        let mealId = id
+        let mealDate = date
+        var descriptor = FetchDescriptor<MealEntry>(
+            predicate: #Predicate { $0.id == mealId && $0.date == mealDate }
+        )
+        descriptor.fetchLimit = 1
+        guard let meal = (try? context.fetch(descriptor))?.first,
+              var existing = mealReceipts[messageId],
+              let index = existing.firstIndex(where: { $0.id == id && $0.date == date })
+        else { return }
+        let previous = existing[index]
+        existing[index] = LoggedMealReceipt(
+            id: meal.id,
+            name: meal.name,
+            date: meal.date,
+            mealType: meal.mealType.rawValue,
+            servings: previous.servings,
+            calories: meal.macros.calories,
+            protein: meal.macros.protein,
+            source: previous.source
+        )
+        mealReceipts[messageId] = existing
+        MealReceiptStore.save(mealReceipts)
     }
 
     private func toExercisePayload(_ ex: WorkoutExercise) -> RicoExercisePayload {
@@ -385,20 +482,42 @@ public final class CoachService {
                     predicate: #Predicate { $0.syncKey == syncKey }
                 )
                 descriptor.fetchLimit = 1
-                if (try? modelContext.fetch(descriptor))?.first != nil {
-                    result.touchedMeals = true
+                if let existing = (try? modelContext.fetch(descriptor))?.first {
+                    result.loggedMeals.append(
+                        LoggedMealReceipt(
+                            id: existing.id,
+                            name: existing.name,
+                            date: existing.date,
+                            mealType: existing.mealType.rawValue,
+                            calories: existing.macros.calories,
+                            protein: existing.macros.protein,
+                            source: "Already logged today"
+                        )
+                    )
                     result.recordApplied("log_meal")
                     continue
                 }
+                let resolved = await macrosForLoggedMeal(payload)
                 let entry = MealEntry(
                     id: payload.resolvedId,
                     date: mealDate,
                     mealType: payload.mealType ?? .snack,
                     name: payload.name,
-                    macros: await macrosForLoggedMeal(payload),
+                    macros: resolved.macros,
                     synced: false
                 )
                 modelContext.insert(entry)
+                result.loggedMeals.append(
+                    LoggedMealReceipt(
+                        id: entry.id,
+                        name: entry.name,
+                        date: entry.date,
+                        mealType: entry.mealType.rawValue,
+                        calories: entry.macros.calories,
+                        protein: entry.macros.protein,
+                        source: resolved.source
+                    )
+                )
                 result.touchedMeals = true
                 result.recordApplied("log_meal")
                 RecentMealMemory.record(name: entry.name, macros: entry.macros, mealType: entry.mealType)

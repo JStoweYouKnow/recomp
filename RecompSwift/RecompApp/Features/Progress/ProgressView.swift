@@ -26,6 +26,9 @@ struct MyProgressView: View {
     var body: some View {
         NavigationStack {
             VStack(spacing: 0) {
+                thisWeekCard
+                    .padding(.horizontal)
+                    .padding(.top, 8)
                 Picker("Section", selection: $selectedTab) {
                     Text("Milestones").tag(0)
                     Text("Body").tag(1)
@@ -65,6 +68,30 @@ struct MyProgressView: View {
         }
     }
 
+    private var thisWeekCard: some View {
+        let calendar = Calendar.current
+        let start = calendar.dateInterval(of: .weekOfYear, for: .now)?.start ?? .now
+        let logged = meals.filter { meal in
+            guard let date = DateHelpers.date(from: DateHelpers.calendarDay(from: meal.date)) else { return false }
+            return date >= start
+        }.count
+        return HStack {
+            VStack(alignment: .leading, spacing: 2) {
+                Text("This week")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.secondary)
+                Text("\(logged) meals logged")
+                    .font(.headline)
+            }
+            Spacer()
+        }
+        .padding(12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color.recompSurface, in: RoundedRectangle(cornerRadius: 12))
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("This week, \(logged) meals logged")
+    }
+
     private var badgesSection: some View {
         ScrollView {
             VStack(spacing: 20) {
@@ -82,7 +109,6 @@ struct MyProgressView: View {
                 BodyMeasurementTargetsCard()
                 MeasurementsView()
                 SmartScaleEntryView()
-                ProgressPhotosSection()
             }
             .padding()
         }
@@ -112,7 +138,7 @@ struct MyProgressView: View {
             VStack(spacing: 16) {
                 Image(systemName: "brain.head.profile")
                     .font(.system(size: 44))
-                    .foregroundStyle(Color.appAccent)
+                    .foregroundStyle(Color.appAccentText)
                     .accessibilityHidden(true)
                 Text("AI Insights")
                     .font(.title3.weight(.semibold))

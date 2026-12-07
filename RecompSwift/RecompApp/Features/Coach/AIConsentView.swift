@@ -84,7 +84,7 @@ struct AIConsentView: View {
         HStack(alignment: .top, spacing: 14) {
             Image(systemName: icon)
                 .font(.title3)
-                .foregroundStyle(Color.appAccent)
+                .foregroundStyle(Color.appAccentText)
                 .frame(width: 28)
 
             VStack(alignment: .leading, spacing: 4) {

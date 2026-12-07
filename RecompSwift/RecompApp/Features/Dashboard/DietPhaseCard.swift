@@ -80,7 +80,7 @@ struct DietPhaseCard: View {
                 HStack(spacing: 8) {
                     Text((assessment.suggestedPhase ?? assessment.phase).label.uppercased())
                         .font(.caption2.weight(.bold))
-                        .foregroundStyle(Color.appAccent)
+                        .foregroundStyle(Color.appAccentText)
                         .padding(.horizontal, 8)
                         .padding(.vertical, 3)
                         .background(Color.appAccent.opacity(0.12), in: Capsule())

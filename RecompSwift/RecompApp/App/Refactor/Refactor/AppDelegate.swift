@@ -55,7 +55,7 @@ class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDele
         case ("HYDRATION_REMINDER", "LOG_WATER"):
             NotificationCenter.default.post(name: .recompNavigateToDashboard, object: nil)
         case ("COACH_CHECKIN", "REPLY"):
-            NotificationCenter.default.post(name: .recompNavigateToDashboard, object: nil)
+            NotificationCenter.default.post(name: .recompOpenCoach, object: nil)
         default:
             break
         }

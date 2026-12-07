@@ -187,7 +187,9 @@ struct CalorieRingWidgetView: View {
                             .font(.system(size: 11, weight: .bold))
                             .monospacedDigit()
                     }
-                    Text("\(snapshot.caloriesConsumed) / \(snapshot.caloriesTarget)")
+                    Text(snapshot.caloriesTarget > 0
+                         ? "\(snapshot.caloriesConsumed) / \(snapshot.caloriesTarget)"
+                         : "\(snapshot.caloriesConsumed) eaten")
                         .font(.system(size: 10, weight: .medium))
                         .monospacedDigit()
                         .foregroundStyle(.secondary)
@@ -331,7 +333,11 @@ struct AccessoryCalorieWidgetView: View {
                         .lineLimit(1)
                 }
                 .gaugeStyle(.accessoryCircular)
-                .accessibilityLabel("Calories remaining")
+                .accessibilityLabel(
+                    snapshot.caloriesTarget <= 0
+                    ? "Calories eaten"
+                    : (snapshot.isOverBudget ? "Calories over budget" : "Calories remaining")
+                )
             } else {
                 Gauge(value: 0) {
                     Image(systemName: "flame")
@@ -344,9 +350,11 @@ struct AccessoryCalorieWidgetView: View {
         case .accessoryInline:
             if let snapshot = entry.snapshot {
                 Label(
-                    snapshot.isOverBudget
-                    ? "\(snapshot.caloriesOver) cal over"
-                    : "\(snapshot.caloriesRemaining) cal left",
+                    snapshot.caloriesTarget <= 0
+                    ? "\(snapshot.caloriesConsumed) eaten"
+                    : (snapshot.isOverBudget
+                       ? "\(snapshot.caloriesOver) cal over"
+                       : "\(snapshot.caloriesRemaining) cal left"),
                     systemImage: "flame.fill"
                 )
             } else {

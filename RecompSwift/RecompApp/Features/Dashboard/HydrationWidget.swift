@@ -2,6 +2,11 @@ import SwiftUI
 import SwiftData
 import RefactorKit
 
+enum HydrationGoal {
+    /// Shared by the tracker and Daily Quests so the two cannot disagree.
+    static let dailyMilliliters = 2500
+}
+
 struct HydrationWidget: View {
     @Environment(\.modelContext) private var context
     @Environment(\.syncEngine) private var syncEngine
@@ -17,7 +22,7 @@ struct HydrationWidget: View {
         todaysEntries.reduce(0) { $0 + $1.amountMl }
     }
 
-    private var goalMl: Int { 2500 }
+    private var goalMl: Int { HydrationGoal.dailyMilliliters }
 
     var body: some View {
         GroupBox {
@@ -31,7 +36,7 @@ struct HydrationWidget: View {
                         .rotationEffect(.degrees(-90))
                     Image(systemName: "drop.fill")
                         .font(.title3)
-                        .foregroundStyle(Color.appAccent)
+                        .foregroundStyle(Color.appAccentText)
                 }
                 .frame(width: 50, height: 50)
                 .accessibilityElement(children: .ignore)
@@ -73,13 +78,9 @@ struct HydrationWidget: View {
 
         return Button {
             if isSubtract {
-                // Remove the most recent entry with this magnitude, or the closest one.
                 let target = -ml
-                if let idx = todaysEntries.indices.reversed().first(where: { todaysEntries[$0].amountMl == target }) {
-                    context.delete(todaysEntries[idx])
-                } else if let last = todaysEntries.last {
-                    context.delete(last)
-                }
+                guard let idx = todaysEntries.indices.reversed().first(where: { todaysEntries[$0].amountMl == target }) else { return }
+                context.delete(todaysEntries[idx])
                 persistHydrationChange()
             } else {
                 let entry = HydrationEntry(
@@ -103,7 +104,7 @@ struct HydrationWidget: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel(isSubtract ? "Remove \(-ml) milliliters" : "Add \(ml) milliliters")
-        .disabled(wouldGoNegative || (isSubtract && todaysEntries.isEmpty))
+        .disabled(wouldGoNegative || (isSubtract && !todaysEntries.contains { $0.amountMl == -ml }))
     }
 
     private func persistHydrationChange() {

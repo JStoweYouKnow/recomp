@@ -4,7 +4,9 @@ import SwiftUI
 public extension Color {
     // MARK: - Primary palette
 
-    /// Olive green — primary interactive / accent colour (#6b7c3c)
+    /// Olive green — primary interactive / accent colour (#6b7c3c).
+    /// Fills and large controls. Small text uses the AppAccentText asset (`Color.appAccentText`),
+    /// which clears 4.5:1 on AppSurface in both appearances.
     static let appAccent       = Color(hex: "#6b7c3c")
     /// Darker olive for pressed / hover states (#5a6b2e)
     static let appAccentHover  = Color(hex: "#5a6b2e")

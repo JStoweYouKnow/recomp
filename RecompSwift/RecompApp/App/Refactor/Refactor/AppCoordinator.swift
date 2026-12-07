@@ -11,6 +11,16 @@ final class AppCoordinator {
     /// Destinations that are routable but not tabs (`adjust`, `groups`). Presented as a
     /// sheet so deep links and coach actions can still reach them from anywhere.
     var modalDestination: Tab?
+    /// Set before navigating to Meals so the add sheet opens on arrival.
+    var openAddMeal = false
+    /// Set before navigating to Meals so a shared recipe opens Saved Recipes.
+    var openSavedRecipes = false
+    /// Opens the dashboard's tracker section, where water is actually logged.
+    var expandTrackers = false
+    /// Start Today's Workout and the dashboard action should land on today, not a leftover date.
+    var openTodaysWorkout = false
+    /// A coach-check-in reply should open the coach sheet once a toolbar button is on screen.
+    var openCoach = false
 
     enum Tab: String, CaseIterable, Identifiable {
         case dashboard = "Dashboard"

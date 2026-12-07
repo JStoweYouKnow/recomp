@@ -6,6 +6,8 @@ struct ResearchView: View {
     @State private var query = ""
     @State private var searchError: String?
     @FocusState private var isSearchFocused: Bool
+    @AppStorage("aiCoachConsentGiven") private var aiConsentGiven = false
+    @State private var showAIConsent = false
 
     var body: some View {
         VStack(spacing: 16) {
@@ -51,7 +53,7 @@ struct ResearchView: View {
                                         HStack {
                                             Text(source.title)
                                                 .font(.subheadline)
-                                                .foregroundStyle(Color.appAccent)
+                                                .foregroundStyle(Color.appAccentText)
                                             Spacer()
                                             Image(systemName: "arrow.up.right.square")
                                                 .font(.caption)
@@ -75,6 +77,16 @@ struct ResearchView: View {
             }
         }
         .navigationTitle("Research")
+        .sheet(isPresented: $showAIConsent) {
+            AIConsentView(
+                onAccept: {
+                    aiConsentGiven = true
+                    showAIConsent = false
+                    search()
+                },
+                onDecline: { showAIConsent = false }
+            )
+        }
         .toolbar {
             ToolbarItemGroup(placement: .keyboard) {
                 Spacer()
@@ -84,6 +96,10 @@ struct ResearchView: View {
     }
 
     private func search() {
+        guard aiConsentGiven else {
+            showAIConsent = true
+            return
+        }
         searchError = nil
         Task {
             do {

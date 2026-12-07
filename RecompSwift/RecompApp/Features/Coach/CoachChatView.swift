@@ -15,6 +15,8 @@ struct CoachChatView: View {
     @State private var isRegeneratingPlan = false
     @State private var showClearConfirm = false
     @State private var speechTranscription = MealSpeechTranscription()
+    @State private var mealEditToken: EditableMealToken?
+    @State private var editingReceipt: (messageId: String, id: String, date: String)?
     @FocusState private var isInputFocused: Bool
 
     var body: some View {
@@ -30,6 +32,17 @@ struct CoachChatView: View {
                         ForEach(coachService.messages, id: \.id) { message in
                             MessageBubble(message: message)
                                 .id(message.id)
+                            if let receipts = coachService.mealReceipts[message.id] {
+                                ForEach(receipts) { receipt in
+                                    LoggedMealReceiptCard(
+                                        receipt: receipt,
+                                        onEdit: { beginEdit(receipt, messageId: message.id) },
+                                        onUndo: {
+                                            coachService.undoLoggedMeal(receipt, messageId: message.id, context: context)
+                                        }
+                                    )
+                                }
+                            }
                             if let picks = coachService.restaurantPicks[message.id] {
                                 RestaurantPicksCard(
                                     picks: picks,
@@ -127,6 +140,9 @@ struct CoachChatView: View {
                 Button("OK", role: .cancel) {}
             } message: {
                 Text(sendError ?? "")
+            }
+            .sheet(item: $mealEditToken, onDismiss: refreshEditedReceipt) { token in
+                EditMealSheet(meal: token.meal)
             }
             .confirmationDialog(
                 "Clear chat history?",
@@ -263,6 +279,29 @@ struct CoachChatView: View {
         .background(.regularMaterial)
     }
 
+    private func beginEdit(_ receipt: LoggedMealReceipt, messageId: String) {
+        let mealId = receipt.id
+        let mealDate = receipt.date
+        var descriptor = FetchDescriptor<MealEntry>(
+            predicate: #Predicate { $0.id == mealId && $0.date == mealDate }
+        )
+        descriptor.fetchLimit = 1
+        guard let meal = (try? context.fetch(descriptor))?.first else { return }
+        editingReceipt = (messageId, receipt.id, receipt.date)
+        mealEditToken = EditableMealToken(meal)
+    }
+
+    private func refreshEditedReceipt() {
+        guard let editing = editingReceipt else { return }
+        coachService.refreshReceipt(
+            id: editing.id,
+            date: editing.date,
+            messageId: editing.messageId,
+            context: context
+        )
+        editingReceipt = nil
+    }
+
     @MainActor
     private func sendCoachMessage(_ text: String) async {
         do {
@@ -285,6 +324,54 @@ struct CoachChatView: View {
                 ?? (error as? APIError)?.errorDescription
                 ?? error.localizedDescription
             messageText = text
+        }
+    }
+}
+
+private struct LoggedMealReceiptCard: View {
+    let receipt: LoggedMealReceipt
+    let onEdit: () -> Void
+    let onUndo: () -> Void
+
+    private var dateLabel: String {
+        guard let date = DateHelpers.date(from: receipt.date) else { return receipt.date }
+        return date.formatted(date: .abbreviated, time: .omitted)
+    }
+
+    private var servingLabel: String {
+        receipt.servings == 1 ? "1 serving" : "\(PlateLoading.label(receipt.servings)) servings"
+    }
+
+    var body: some View {
+        HStack {
+            VStack(alignment: .leading, spacing: 6) {
+                Text("Logged")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(Color.appAccentText)
+                Text(receipt.name)
+                    .font(.body.weight(.semibold))
+                Text("\(servingLabel) · \(dateLabel)")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                Text("\(receipt.calories) kcal · \(Int(receipt.protein.rounded())) g protein")
+                    .font(.subheadline.monospacedDigit())
+                if let source = receipt.source, !source.isEmpty {
+                    Text(source)
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                }
+                HStack(spacing: 12) {
+                    Button("Edit", action: onEdit)
+                        .frame(minHeight: 44)
+                    Button("Undo", role: .destructive, action: onUndo)
+                        .frame(minHeight: 44)
+                }
+            }
+            .padding(12)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Color.recompSurface, in: RoundedRectangle(cornerRadius: 14))
+            .accessibilityElement(children: .contain)
+            Spacer(minLength: 24)
         }
     }
 }

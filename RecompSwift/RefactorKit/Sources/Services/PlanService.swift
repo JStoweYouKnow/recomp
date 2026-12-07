@@ -276,10 +276,17 @@ public final class PlanService {
     /// variants re-fetch on every call, and calling them from `body` meant several
     /// SwiftData fetches per render.
     public func targets(for date: Date, plan: FitnessPlan?) -> Macros {
-        let fallback = Macros(calories: 2000, protein: 150, carbs: 200, fat: 65)
-        guard let plan else { return fallback }
+        personalTargets(for: date, plan: plan)
+            ?? Macros(calories: 2000, protein: 150, carbs: 200, fat: 65)
+    }
+
+    /// The plan's target for `date`, or nil when there is no plan to prescribe one.
+    /// Callers that show "remaining" or a percent must use this so a generic fallback
+    /// is never presented as the user's own prescription.
+    public func personalTargets(for date: Date, plan: FitnessPlan?) -> Macros? {
+        guard let plan else { return nil }
         let resolved = WeekdayMacros.resolve(for: plan, date: date)
-        return resolved.calories > 0 ? resolved : fallback
+        return resolved.calories > 0 ? resolved : nil
     }
 
     /// Returns today's macro target — training targets on workout days, rest targets on rest days, falling back to `dailyTargets`.

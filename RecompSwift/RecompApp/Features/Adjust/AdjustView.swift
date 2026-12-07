@@ -15,6 +15,9 @@ struct AdjustView: View {
     @State private var suggestion: AdjustSuggestion?
     @State private var errorMessage: String?
     @FocusState private var feedbackFocused: Bool
+    @AppStorage("aiCoachConsentGiven") private var aiConsentGiven = false
+    @State private var showAIConsent = false
+    @State private var pendingAIAction: (() -> Void)?
 
     var body: some View {
         NavigationStack {
@@ -44,6 +47,21 @@ struct AdjustView: View {
             .scrollDismissesKeyboard(.interactively)
             .background(Color.recompBackground.ignoresSafeArea())
             .navigationTitle("Adjust Plan")
+            .sheet(isPresented: $showAIConsent) {
+                AIConsentView(
+                    onAccept: {
+                        aiConsentGiven = true
+                        showAIConsent = false
+                        let action = pendingAIAction
+                        pendingAIAction = nil
+                        action?()
+                    },
+                    onDecline: {
+                        pendingAIAction = nil
+                        showAIConsent = false
+                    }
+                )
+            }
             .toolbar {
                 if let onDone {
                     ToolbarItem(placement: .topBarLeading) {
@@ -66,6 +84,15 @@ struct AdjustView: View {
 
     // MARK: - Feedback + AI
 
+    private func runWithConsent(_ action: @escaping () -> Void) {
+        if aiConsentGiven {
+            action()
+        } else {
+            pendingAIAction = action
+            showAIConsent = true
+        }
+    }
+
     private var feedbackSection: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text("How's your plan going?")
@@ -87,14 +114,16 @@ struct AdjustView: View {
 
             HStack {
                 Button {
-                    Task {
-                        do {
-                            try await researchService.search(query: "latest nutrition guidelines for \(planService.currentPlan(context: context)?.reasoning ?? "fitness")")
-                            if let answer = researchService.result?.answer {
-                                feedback += "\n\nLatest research: \(answer)"
+                    runWithConsent {
+                        Task {
+                            do {
+                                try await researchService.search(query: "latest nutrition guidelines for \(planService.currentPlan(context: context)?.reasoning ?? "fitness")")
+                                if let answer = researchService.result?.answer {
+                                    feedback += "\n\nLatest research: \(answer)"
+                                }
+                            } catch {
+                                errorMessage = error.localizedDescription
                             }
-                        } catch {
-                            errorMessage = error.localizedDescription
                         }
                     }
                 } label: {
@@ -109,20 +138,22 @@ struct AdjustView: View {
                 Spacer()
 
                 Button {
-                    Task {
-                        do {
-                            let iso = ISO8601DateFormatter()
-                            let planDTO = planService.currentPlan(context: context).map {
-                                FitnessPlanDTO(from: $0, iso8601: iso)
+                    runWithConsent {
+                        Task {
+                            do {
+                                let iso = ISO8601DateFormatter()
+                                let planDTO = planService.currentPlan(context: context).map {
+                                    FitnessPlanDTO(from: $0, iso8601: iso)
+                                }
+                                suggestion = try await planService.adjustPlan(
+                                    feedback: feedback,
+                                    currentPlan: planDTO,
+                                    context: context
+                                )
+                                errorMessage = nil
+                            } catch {
+                                errorMessage = error.localizedDescription
                             }
-                            suggestion = try await planService.adjustPlan(
-                                feedback: feedback,
-                                currentPlan: planDTO,
-                                context: context
-                            )
-                            errorMessage = nil
-                        } catch {
-                            errorMessage = error.localizedDescription
                         }
                     }
                 } label: {
@@ -266,7 +297,7 @@ private struct MacroTargetsEditorCard: View {
 
             Button("Fill from workout schedule") { fillFromSchedule() }
                 .font(.caption)
-                .foregroundStyle(Color.appAccent)
+                .foregroundStyle(Color.appAccentText)
                 .frame(minHeight: 44)
 
             if let errorMessage {

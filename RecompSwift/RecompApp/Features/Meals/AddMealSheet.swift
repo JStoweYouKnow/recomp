@@ -57,6 +57,8 @@ struct AddMealSheet: View {
     @State private var pendingAIAction: (() -> Void)?
     @State private var saveError: String?
     @State private var isSaving = false
+    @State private var confirmZeroNutrition = false
+    @State private var zeroNutritionConfirmed = false
 
     enum InputMode: String, CaseIterable, Identifiable {
         case photo = "Photo"
@@ -86,28 +88,26 @@ struct AddMealSheet: View {
         /// The four that earn a one-tap button; the rest live behind "More ways to add".
         static var quickActions: [InputMode] { [.barcode, .photo, .voice, .suggest] }
 
-        static var secondaryActions: [InputMode] { [.search, .menu, .receipt, .recipe] }
+        static var secondaryActions: [InputMode] { [.menu, .receipt, .recipe] }
     }
 
     var body: some View {
         NavigationStack {
             Form {
                 Section {
-                    TextField("Search your meals, or type a name", text: $name)
+                    TextField("Search foods", text: $name)
                         .textInputAutocapitalization(.sentences)
+                        .accessibilityLabel("Food")
                     quickActionsRow
                 } header: {
-                    Text("Meal")
+                    Text("Food")
                 } footer: {
-                    if name.isEmpty && !suggestedMeals.isEmpty {
-                        Text("Tap a recent meal to log it again.")
-                    }
+                    Text("Recent and saved foods are listed first. Search foods looks up a new one.")
                 }
 
-                // The most common action for a returning user is re-logging something
-                // they've eaten before, so it sits directly under the field rather than
-                // behind an input-method choice.
                 mealHistorySection
+                savedFoodsSection
+                searchFoodsSection
 
                 Section("Details") {
                     Picker("Type", selection: $mealType) {
@@ -191,6 +191,15 @@ struct AddMealSheet: View {
                     Button("Done") { hideKeyboard() }
                 }
             }
+            .alert("Save without nutrition?", isPresented: $confirmZeroNutrition) {
+                Button("Save as zero") {
+                    zeroNutritionConfirmed = true
+                    saveMeal()
+                }
+                Button("Keep editing", role: .cancel) {}
+            } message: {
+                Text("This meal will count as 0 calories. That’s right for black coffee or water. Use Find nutrition or enter the macros if this food has any.")
+            }
             .alert("Could not save", isPresented: Binding(
                 get: { saveError != nil },
                 set: { if !$0 { saveError = nil } }
@@ -263,10 +272,10 @@ struct AddMealSheet: View {
                         advancedMode == mode ? Color.appAccent.opacity(0.15) : Color.secondary.opacity(0.10),
                         in: RoundedRectangle(cornerRadius: 10)
                     )
-                    .foregroundStyle(advancedMode == mode ? Color.appAccent : Color.primary)
+                    .foregroundStyle(advancedMode == mode ? Color.appAccentText : Color.primary)
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel(mode.rawValue)
+                .accessibilityLabel(mode == .suggest ? "Suggest a meal" : mode.rawValue)
                 .accessibilityAddTraits(advancedMode == mode ? [.isSelected] : [])
             }
         }
@@ -278,7 +287,7 @@ struct AddMealSheet: View {
         case .barcode: return "Scan"
         case .photo:   return "Photo"
         case .voice:   return "Voice"
-        case .suggest: return "Coach"
+        case .suggest: return "Suggest"
         default:       return mode.rawValue
         }
     }
@@ -378,7 +387,7 @@ struct AddMealSheet: View {
     @ViewBuilder
     private var mealHistorySection: some View {
         if !suggestedMeals.isEmpty {
-            Section(name.isEmpty ? "Recent meals" : "Your meals matching \"\(name)\"") {
+            Section("Recent") {
                 ForEach(suggestedMeals) { entry in
                     Button {
                         apply(entry)
@@ -394,7 +403,7 @@ struct AddMealSheet: View {
                             }
                             Spacer()
                             Image(systemName: "arrow.up.left.circle")
-                                .foregroundStyle(Color.appAccent)
+                                .foregroundStyle(Color.appAccentText)
                                 .accessibilityHidden(true)
                         }
                     }
@@ -402,6 +411,87 @@ struct AddMealSheet: View {
                 }
             }
         }
+    }
+
+    private var matchingSaved: [SavedRecipeRecord] {
+        let query = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        let recipes = SavedRecipesStorage.load()
+        let matched = query.isEmpty
+            ? recipes
+            : recipes.filter { $0.name.localizedCaseInsensitiveContains(query) }
+        return Array(matched.prefix(query.isEmpty ? 5 : 8))
+    }
+
+    @ViewBuilder
+    private var savedFoodsSection: some View {
+        if !matchingSaved.isEmpty {
+            Section("Saved") {
+                ForEach(matchingSaved) { recipe in
+                    Button {
+                        applySaved(recipe)
+                    } label: {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(recipe.name)
+                                .foregroundStyle(.primary)
+                                .multilineTextAlignment(.leading)
+                            Text("\(recipe.calories) cal · P:\(recipe.protein)g")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                    .accessibilityHint("Fills this meal from a saved recipe")
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var searchFoodsSection: some View {
+        let query = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !query.isEmpty {
+            Section {
+                Button {
+                    Task { await searchFoods(query) }
+                } label: {
+                    Label("Search foods", systemImage: "magnifyingglass")
+                }
+                .disabled(vm.isLookingUpNutrition)
+                if vm.isLookingUpNutrition {
+                    ProgressView("Looking up nutrition…")
+                }
+                if let err = vm.foodSearchError {
+                    Text(err).font(.caption).foregroundStyle(Color.appError)
+                }
+            }
+        }
+    }
+
+    private func searchFoods(_ query: String) async {
+        guard let result = await vm.lookupNutrition(query: query) else { return }
+        if !result.name.isEmpty, result.name.caseInsensitiveCompare("Meal") != .orderedSame {
+            name = result.name
+        }
+        calories = result.macros.calories
+        protein = result.macros.protein
+        carbs = result.macros.carbs
+        fat = result.macros.fat
+        servings = 1
+        Haptics.impact(.light)
+    }
+
+    private func applySaved(_ recipe: SavedRecipeRecord) {
+        name = recipe.name
+        calories = recipe.calories
+        protein = Double(recipe.protein)
+        carbs = Double(recipe.carbs)
+        fat = Double(recipe.fat)
+        if let types = recipe.mealTypes,
+           let raw = types.first,
+           let type = MealType(rawValue: raw.lowercased()) {
+            mealType = type
+        }
+        servings = 1
+        Haptics.impact(.light)
     }
 
     private func apply(_ entry: MealSuggestion) {
@@ -818,7 +908,7 @@ struct AddMealSheet: View {
     }
 
     private var suggestSection: some View {
-        Section("AI Suggestions") {
+        Section("Suggest a meal") {
             Button {
                 runWithConsent {
                     vm.suggestError = nil
@@ -828,7 +918,7 @@ struct AddMealSheet: View {
                     }
                 }
             } label: {
-                Label("Get Suggestions", systemImage: "sparkles")
+                Label("Suggest a meal", systemImage: "sparkles")
             }
 
             if vm.isFetchingSuggestions {
@@ -854,6 +944,11 @@ struct AddMealSheet: View {
     private func saveMeal() {
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty, !isSaving else { return }
+        let allZero = calories == 0 && protein == 0 && carbs == 0 && fat == 0
+        if allZero && !zeroNutritionConfirmed {
+            confirmZeroNutrition = true
+            return
+        }
         isSaving = true
 
         let meal = MealEntry(

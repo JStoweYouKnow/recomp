@@ -151,7 +151,13 @@ struct GroupsView: View {
     }
 
     private var discoverList: some View {
-        List(groupService.discoverGroups, id: \.id) { group in
+        List {
+            Section {
+                Text("These groups are for browsing. Join one with its invite code from the + menu.")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            }
+            ForEach(groupService.discoverGroups, id: \.id) { group in
             VStack(alignment: .leading, spacing: 4) {
                 Text(group.name).font(.body.weight(.medium))
                 Text(group.descriptionText)
@@ -167,6 +173,7 @@ struct GroupsView: View {
                         .padding(.vertical, 2)
                         .background(Color.appAccent.opacity(0.1), in: Capsule())
                 }
+            }
             }
         }
         .listStyle(.plain)
@@ -640,7 +647,7 @@ struct GroupDetailView: View {
                 Spacer()
                 Text("\(member.xp) XP")
                     .font(.caption.weight(.semibold))
-                    .foregroundStyle(Color.appSage)
+                    .foregroundStyle(Color.appAccentText)
             }
         }
         .listStyle(.plain)

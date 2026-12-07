@@ -9,6 +9,7 @@ enum MealsDestination: Hashable {
 
 struct MealsView: View {
     @Environment(\.modelContext) private var context
+    @Environment(AppCoordinator.self) private var coordinator
     @Environment(\.syncEngine) private var syncEngine
     @State private var planService = PlanService()
     @State private var selectedDate = Date.now
@@ -44,7 +45,7 @@ struct MealsView: View {
     }
 
     var body: some View {
-        NavigationStack {
+        NavigationStack(path: Bindable(coordinator).mealsPath) {
             // One List owns the whole screen so calendar, macros, picks, and meals
             // share a single scroll rather than a nested List fighting a VStack.
             List {
@@ -58,7 +59,8 @@ struct MealsView: View {
                 Section {
                     MacroPillsView(
                         consumed: mealsForDate.reduce(Macros.zero) { $0.adding($1.macros) },
-                        target: planService.targets(for: selectedDate, context: context),
+                        target: planService.personalTargets(for: selectedDate, plan: planService.currentPlan(context: context)) ?? .zero,
+                        showsTargets: planService.personalTargets(for: selectedDate, plan: planService.currentPlan(context: context)) != nil,
                         activeMacro: $activeMacroDetail
                     )
                     .listRowInsets(EdgeInsets(top: 4, leading: 8, bottom: 8, trailing: 8))
@@ -111,6 +113,9 @@ struct MealsView: View {
             .scrollDismissesKeyboard(.interactively)
             .navigationTitle("Meals")
             .coachToolbarItem()
+            .onAppear(perform: consumeMealRouting)
+            .onChange(of: coordinator.openAddMeal) { _, _ in consumeMealRouting() }
+            .onChange(of: coordinator.openSavedRecipes) { _, _ in consumeMealRouting() }
             .navigationDestination(for: MealsDestination.self) { destination in
                 switch destination {
                 case .pantry:   PantryView().navigationTitle("Pantry")
@@ -260,6 +265,17 @@ struct MealsView: View {
             .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 16))
             .listRowSeparator(.hidden)
             .listRowBackground(Color.clear)
+        }
+    }
+
+    private func consumeMealRouting() {
+        if coordinator.openAddMeal {
+            showAddMeal = true
+            coordinator.openAddMeal = false
+        }
+        if coordinator.openSavedRecipes {
+            coordinator.mealsPath.append(MealsDestination.recipes)
+            coordinator.openSavedRecipes = false
         }
     }
 

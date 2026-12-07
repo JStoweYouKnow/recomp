@@ -31,7 +31,7 @@ struct CalendarStripView: View {
                 Button { shiftWeek(by: -1) } label: {
                     Image(systemName: "chevron.left")
                         .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(Color.appAccent)
+                        .foregroundStyle(Color.appAccentText)
                         .frame(width: 44, height: 44)
                         .contentShape(Rectangle())
                 }
@@ -47,10 +47,19 @@ struct CalendarStripView: View {
 
                 Spacer()
 
+                if !Calendar.current.isDateInToday(selectedDate) {
+                    Button("Today") {
+                        withAnimation(.spring(duration: 0.25)) { selectedDate = .now }
+                    }
+                    .font(.caption.weight(.semibold))
+                    .frame(minHeight: 44)
+                    .accessibilityLabel("Jump to today")
+                }
+
                 Button { shiftWeek(by: 1) } label: {
                     Image(systemName: "chevron.right")
                         .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(Color.appAccent)
+                        .foregroundStyle(Color.appAccentText)
                         .frame(width: 44, height: 44)
                         .contentShape(Rectangle())
                 }

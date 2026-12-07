@@ -71,7 +71,13 @@ struct SignUpFormView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .topBarLeading) {
-                Button("Back", action: onBack)
+                Button(step == 0 ? "Cancel" : "Back") {
+                    if step == 0 {
+                        onBack()
+                    } else {
+                        withAnimation { step -= 1 }
+                    }
+                }
                     .frame(minHeight: 44)
             }
         }
@@ -81,15 +87,24 @@ struct SignUpFormView: View {
         }
     }
 
+    private var stepTitles: [String] { ["About you", "Body", "Goals", "Training"] }
+
     private var stepIndicator: some View {
-        HStack(spacing: 4) {
-            ForEach(0..<totalSteps, id: \.self) { i in
-                RoundedRectangle(cornerRadius: 2)
-                    .fill(i <= step ? Color.appAccent : Color.secondary.opacity(0.3))
-                    .frame(height: 4)
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 4) {
+                ForEach(0..<totalSteps, id: \.self) { i in
+                    RoundedRectangle(cornerRadius: 2)
+                        .fill(i <= step ? Color.appAccent : Color.secondary.opacity(0.3))
+                        .frame(height: 4)
+                }
             }
+            Text("Step \(step + 1) of \(totalSteps): \(stepTitles[step])")
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(.secondary)
         }
         .padding()
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Step \(step + 1) of \(totalSteps), \(stepTitles[step])")
     }
 
     private var basicInfoStep: some View {

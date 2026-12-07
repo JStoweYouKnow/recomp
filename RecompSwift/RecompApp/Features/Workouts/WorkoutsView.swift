@@ -5,6 +5,7 @@ import RefactorKit
 
 struct WorkoutsView: View {
     @Environment(\.modelContext) private var context
+    @Environment(AppCoordinator.self) private var coordinator
     @State private var planService = PlanService()
     private let workoutService = WorkoutService.shared
     @State private var selectedDate = Date.now
@@ -47,6 +48,12 @@ struct WorkoutsView: View {
 
     private var workoutProgressDotDates: Set<String> {
         workoutService.calendarDatesWithProgress()
+    }
+
+    private func focusTodayIfRequested() {
+        guard coordinator.openTodaysWorkout else { return }
+        selectedDate = .now
+        coordinator.openTodaysWorkout = false
     }
 
     private func dismissRestTimer(playChime: Bool = false) {
@@ -234,6 +241,11 @@ struct WorkoutsView: View {
                 if let plan = currentPlan {
                     workoutService.migrateWorkoutRowProgressKeysIfNeeded(plan: plan)
                 }
+                focusTodayIfRequested()
+            }
+            .onReceive(NotificationCenter.default.publisher(for: .recompNavigateToWorkouts)) { _ in
+                selectedDate = .now
+                coordinator.openTodaysWorkout = false
             }
             .onReceive(NotificationCenter.default.publisher(for: .recompSkipTodayWorkout)) { _ in
                 guard let plan = planService.currentPlan(context: context) else { return }
@@ -698,7 +710,7 @@ struct WorkoutDayCard: View {
                     } label: {
                         Image(systemName: "square.and.pencil")
                             .font(.body)
-                            .foregroundStyle(Color.appAccent)
+                            .foregroundStyle(Color.appAccentText)
                             .frame(minWidth: 44, minHeight: 44)
                             .contentShape(Rectangle())
                             .padding(.trailing, 4)
@@ -827,7 +839,7 @@ struct WorkoutDayCard: View {
                         Image(systemName: "stopwatch")
                     }
                     .font(.caption)
-                    .foregroundStyle(Color.appAccent)
+                    .foregroundStyle(Color.appAccentText)
                     .accessibilityLabel("Session elapsed time")
                 }
 
@@ -1140,6 +1152,7 @@ struct ExerciseRow: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var showGif = false
+    @State private var plateSetIndex: Int?
     /// One entry per set — this is what makes drop sets, top-set-plus-backoffs and
     /// rep-outs recordable, and what stops the progression engine being fed N
     /// identical rows synthesised from a single weight field.
@@ -1159,7 +1172,7 @@ struct ExerciseRow: View {
             header
 
             // Computed target for today, derived from logged history.
-            ProgressionTargetView(prescription: prescription)
+            ProgressionTargetView(prescription: prescription, massUnit: massUnit)
 
             if setsDisabled {
                 futureDayNotice
@@ -1178,6 +1191,20 @@ struct ExerciseRow: View {
         .padding(.vertical, 6)
         .task { await onLoadGif() }
         .onAppear(perform: prefillIfNeeded)
+        .sheet(isPresented: Binding(
+            get: { plateSetIndex != nil },
+            set: { if !$0 { plateSetIndex = nil } }
+        )) {
+            PlateCalculatorSheet(
+                unit: massUnit,
+                initialTarget: suggestedPlateTarget,
+                setCount: sets.count,
+                initialSetIndex: plateSetIndex ?? 0
+            ) { index, weight in
+                applyPlateWeight(weight, to: index)
+                plateSetIndex = nil
+            }
+        }
 
         Divider().padding(.leading)
     }
@@ -1207,6 +1234,19 @@ struct ExerciseRow: View {
                     }
                 }
                 Spacer()
+                Button {
+                    guard !setsDisabled, !sets.isEmpty else { return }
+                    plateSetIndex = sets.indices.first { sets[$0].weightText.isEmpty } ?? sets.startIndex
+                } label: {
+                    Image(systemName: "scalemass")
+                        .font(.title2)
+                        .foregroundStyle(Color.appAccentText)
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Plate calculator")
+                .disabled(setsDisabled || sets.isEmpty)
                 // GIF demo toggle — only rendered once the demo has actually loaded,
                 // so exercises without an available demo never show a play button.
                 if gifData != nil {
@@ -1235,6 +1275,19 @@ struct ExerciseRow: View {
                         .foregroundStyle(.secondary)
     }
 
+    /// Weight already typed on a set, otherwise today's prescribed load.
+    private var suggestedPlateTarget: Double? {
+        if let typed = sets.compactMap(\.weight).first { return typed }
+        guard let pounds = prescription?.targetWeightLbs else { return nil }
+        return massUnit.fromPounds(pounds)
+    }
+
+    /// Writes the loadable bar weight into the set the lifter chose in the calculator.
+    private func applyPlateWeight(_ display: String, to index: Int) {
+        guard sets.indices.contains(index) else { return }
+        sets[index].weightText = display
+    }
+
     // MARK: Sets
 
     private var setsTable: some View {
@@ -1261,7 +1314,7 @@ struct ExerciseRow: View {
                         .frame(minHeight: 44)
                 }
                 .buttonStyle(.plain)
-                .foregroundStyle(Color.appAccent)
+                .foregroundStyle(Color.appAccentText)
 
                 if sets.count > prescribedSetCount {
                     Button(role: .destructive) {
@@ -1355,7 +1408,7 @@ struct ExerciseRow: View {
             Text("\(index + 1)")
                 .font(.caption.weight(.bold))
                 .monospacedDigit()
-                .foregroundStyle(index >= prescribedSetCount ? Color.appAccent : .secondary)
+                .foregroundStyle(index >= prescribedSetCount ? Color.appAccentText : .secondary)
                 .frame(width: 30, alignment: .leading)
                 .accessibilityLabel(
                     index >= prescribedSetCount ? "Extra set \(index + 1)" : "Set \(index + 1)"
@@ -1711,7 +1764,7 @@ struct RestTimerBanner: View {
                         Text(formatCountdown(remaining))
                             .font(.system(size: 34, weight: .bold, design: .rounded))
                             .monospacedDigit()
-                            .foregroundStyle(Color.appAccent)
+                            .foregroundStyle(Color.appAccentText)
                     }
 
                     GeometryReader { geo in
@@ -1868,7 +1921,7 @@ struct WorkoutSummarySheet: View {
         VStack(spacing: 6) {
             Image(systemName: icon)
                 .font(.title3)
-                .foregroundStyle(Color.appAccent)
+                .foregroundStyle(Color.appAccentText)
             Text(value)
                 .font(.title3.weight(.bold))
                 .monospacedDigit()
@@ -2054,7 +2107,7 @@ struct WorkoutImportSheet: View {
                             Button("Replace workout plan") {
                                 Task { await confirmReplaceProgram(programDays) }
                             }
-                            .foregroundStyle(Color.appAccent)
+                            .foregroundStyle(Color.appAccentText)
                         }
                     } else {
                         let day = result.workout
@@ -2075,7 +2128,7 @@ struct WorkoutImportSheet: View {
                             Button("Add as new workout day") {
                                 Task { await confirmAddAsNewDay(day) }
                             }
-                            .foregroundStyle(Color.appAccent)
+                            .foregroundStyle(Color.appAccentText)
 
                             if !plan.workoutPlan.weeklyPlan.isEmpty {
                                 Picker("Merge into existing day", selection: $mergeTargetIndex) {
@@ -2088,7 +2141,7 @@ struct WorkoutImportSheet: View {
                                     Button("Merge into \(plan.workoutPlan.weeklyPlan[idx].day)") {
                                         Task { await confirmMergeIntoDay(day, targetIndex: idx) }
                                     }
-                                    .foregroundStyle(Color.appAccent)
+                                    .foregroundStyle(Color.appAccentText)
                                 }
                             }
                         }

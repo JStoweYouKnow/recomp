@@ -57,7 +57,7 @@ struct LaunchAnimationView: View {
             Text("Refactor")
                 .font(.title2.weight(.bold))
                 .foregroundStyle(Color.recompForeground)
-            Text("AI-powered body recomposition")
+            Text("Log meals, train, and follow a plan that adjusts.")
                 .font(.footnote)
                 .foregroundStyle(.secondary)
         }

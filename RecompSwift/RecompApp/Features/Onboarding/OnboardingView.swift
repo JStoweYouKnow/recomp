@@ -42,7 +42,7 @@ private struct ChooseView: View {
                     Text("Refactor")
                         .font(.largeTitle.weight(.bold))
 
-                    Text("AI-powered body recomposition")
+                    Text("Log what you eat, train, and get a plan that follows what you actually do.")
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
                         .multilineTextAlignment(.center)
@@ -186,7 +186,7 @@ private struct LoginView: View {
                     showForgotPassword = true
                 }
                 .font(.subheadline)
-                .foregroundStyle(Color.appAccent)
+                .foregroundStyle(Color.appAccentText)
                 .frame(maxWidth: .infinity, alignment: .center)
             }
         }

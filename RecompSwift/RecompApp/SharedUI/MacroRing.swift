@@ -252,12 +252,19 @@ struct MacroDetailPanel: View {
 struct MacroPillsView: View {
     let consumed: Macros
     let target: Macros
+    var showsTargets: Bool = true
     @Binding var activeMacro: MacroDetail?
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
         Group {
-            if dynamicTypeSize.isAccessibilitySize {
+            if !showsTargets {
+                Text("\(consumed.calories) kcal eaten. Macro targets appear with your plan.")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .accessibilityLabel("\(consumed.calories) calories eaten. No personal macro targets yet.")
+            } else if dynamicTypeSize.isAccessibilitySize {
                 VStack(spacing: 8) {
                     ringCalories
                     ringProtein
@@ -281,25 +288,25 @@ struct MacroPillsView: View {
     }
 
     private var ringCalories: some View {
-        MacroRing(current: Double(consumed.calories), target: Double(target.calories), color: .appWarm, label: "Cal", unit: "kcal") {
+        MacroRing(current: Double(consumed.calories), target: showsTargets ? Double(target.calories) : 0, color: .appWarm, label: "Cal", unit: "kcal") {
             presentDetail(MacroDetail(label: "Calories", current: Double(consumed.calories), target: Double(target.calories), unit: "kcal", color: .appWarm))
         }
     }
 
     private var ringProtein: some View {
-        MacroRing(current: consumed.protein, target: target.protein, color: .appAccent, label: "Protein", unit: "g") {
+        MacroRing(current: consumed.protein, target: showsTargets ? target.protein : 0, color: .appAccent, label: "Protein", unit: "g") {
             presentDetail(MacroDetail(label: "Protein", current: consumed.protein, target: target.protein, unit: "g", color: .appAccent))
         }
     }
 
     private var ringCarbs: some View {
-        MacroRing(current: consumed.carbs, target: target.carbs, color: .appSage, label: "Carbs", unit: "g") {
+        MacroRing(current: consumed.carbs, target: showsTargets ? target.carbs : 0, color: .appSage, label: "Carbs", unit: "g") {
             presentDetail(MacroDetail(label: "Carbs", current: consumed.carbs, target: target.carbs, unit: "g", color: .appSage))
         }
     }
 
     private var ringFat: some View {
-        MacroRing(current: consumed.fat, target: target.fat, color: .appTerracotta, label: "Fat", unit: "g") {
+        MacroRing(current: consumed.fat, target: showsTargets ? target.fat : 0, color: .appTerracotta, label: "Fat", unit: "g") {
             presentDetail(MacroDetail(label: "Fat", current: consumed.fat, target: target.fat, unit: "g", color: .appTerracotta))
         }
     }

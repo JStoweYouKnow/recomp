@@ -18,6 +18,10 @@ struct ProfileView: View {
     @State private var showDeleteConfirmation = false
     @State private var isDeletingAccount = false
     @State private var showPaywall = false
+    @State private var showFeedback = false
+    @State private var feedbackText = ""
+    @State private var feedbackSending = false
+    @State private var feedbackNote: String?
     @AppStorage("aiCoachConsentGiven") private var aiConsentGiven = false
     @AppStorage("aiCoachConsentDeclined") private var aiConsentDeclined = false
 
@@ -219,18 +223,18 @@ struct ProfileView: View {
 
                 Section {
                     Button {
-                        Task {
-                            try? await APIClient.shared.requestVoid(
-                                MiscAPI.feedbackSubmit(
-                                    rating: nil,
-                                    text: "Feedback from Recomp iOS app"
-                                )
-                            )
-                        }
+                        feedbackText = ""
+                        feedbackNote = nil
+                        showFeedback = true
                     } label: {
                         Label("Send Feedback", systemImage: "envelope")
                     }
                     .frame(minHeight: 44)
+                    if let feedbackNote {
+                        Text(feedbackNote)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
                 }
             }
             .listStyle(.insetGrouped)
@@ -240,6 +244,47 @@ struct ProfileView: View {
             .coachToolbarItem()
             .sheet(isPresented: $showPaywall) {
                 PaywallView()
+            }
+            .sheet(isPresented: $showFeedback) {
+                NavigationStack {
+                    Form {
+                        Section {
+                            TextField("What should we change?", text: $feedbackText, axis: .vertical)
+                                .lineLimit(4...8)
+                        } footer: {
+                            Text("This goes to the team. It isn’t a chat with your coach.")
+                        }
+                    }
+                    .navigationTitle("Feedback")
+                    .navigationBarTitleDisplayMode(.inline)
+                    .toolbar {
+                        ToolbarItem(placement: .cancellationAction) {
+                            Button("Cancel") { showFeedback = false }
+                        }
+                        ToolbarItem(placement: .confirmationAction) {
+                            Button(feedbackSending ? "Sending…" : "Send") {
+                                let text = feedbackText.trimmingCharacters(in: .whitespacesAndNewlines)
+                                guard !text.isEmpty, !feedbackSending else { return }
+                                feedbackSending = true
+                                Task {
+                                    do {
+                                        try await APIClient.shared.requestVoid(
+                                            MiscAPI.feedbackSubmit(rating: nil, text: text)
+                                        )
+                                        feedbackNote = "Thanks — feedback sent."
+                                        showFeedback = false
+                                    } catch {
+                                        feedbackNote = "Couldn’t send feedback. Try again."
+                                        showFeedback = false
+                                    }
+                                    feedbackSending = false
+                                }
+                            }
+                            .disabled(feedbackText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || feedbackSending)
+                        }
+                    }
+                }
+                .presentationDetents([.medium])
             }
         }
         .background(Color.recompBackground.ignoresSafeArea())
@@ -252,7 +297,7 @@ struct ProfileView: View {
                 HStack(spacing: 12) {
                     Image(systemName: "bolt.fill")
                         .font(.title3)
-                        .foregroundStyle(Color.appAccent)
+                        .foregroundStyle(Color.appAccentText)
                         .frame(width: 28)
                         .accessibilityHidden(true)
                     VStack(alignment: .leading, spacing: 2) {
@@ -304,7 +349,7 @@ struct ProfileView: View {
                     showPaywall = true
                 } label: {
                     Label("Upgrade to Pro", systemImage: "bolt.fill")
-                        .foregroundStyle(Color.appAccent)
+                        .foregroundStyle(Color.appAccentText)
                         .fontWeight(.semibold)
                 }
 
@@ -476,7 +521,16 @@ struct WearableConnectionsView: View {
                         .accessibilityLabel("Connected")
                 }
             }
-            if !connected {
+            if let connectedAt = connections.first(where: { $0.provider == .oura })?.connectedAt {
+                Text("Connected \(connectedAt.formatted(date: .abbreviated, time: .omitted))")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            if connected {
+                Button("Disconnect", role: .destructive) {
+                    Task { await disconnect(.oura) }
+                }
+            } else {
                 Button("Connect with Personal Token") { showOuraSheet = true }
             }
         }
@@ -494,7 +548,11 @@ struct WearableConnectionsView: View {
                         .accessibilityLabel("Connected")
                 }
             }
-            if !connected {
+            if connected {
+                Button("Disconnect", role: .destructive) {
+                    Task { await disconnect(.fitbit) }
+                }
+            } else {
                 Button {
                     Task { await connectFitbit() }
                 } label: {
@@ -567,6 +625,29 @@ struct WearableConnectionsView: View {
     }
 
     // MARK: - Oura
+
+    private func disconnect(_ provider: WearableProvider) async {
+        errorMessage = nil
+        do {
+            switch provider {
+            case .oura:
+                try await APIClient.shared.requestVoid(WearableAPI.ouraDisconnect)
+            case .fitbit:
+                try await APIClient.shared.requestVoid(WearableAPI.fitbitDisconnect)
+            case .apple:
+                break
+            default:
+                break
+            }
+            for connection in connections where connection.provider == provider {
+                context.delete(connection)
+            }
+            try? context.save()
+            Task { await syncEngine?.markDirty() }
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
 
     private func connectOura(token: String) async {
         errorMessage = nil

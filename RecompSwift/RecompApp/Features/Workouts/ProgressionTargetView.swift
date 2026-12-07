@@ -7,6 +7,7 @@ import RefactorKit
 /// Mirrors web `src/components/workouts/ProgressionTarget.tsx`.
 struct ProgressionTargetView: View {
     let prescription: Progression.SetPrescription?
+    var massUnit: MassUnit = .pounds
 
     private var tint: Color {
         guard let prescription else { return .secondary }
@@ -28,7 +29,7 @@ struct ProgressionTargetView: View {
                         .padding(.vertical, 2)
                         .background(tint.opacity(0.12), in: Capsule())
 
-                    if let target = prescription.targetDisplay {
+                    if let target = targetLine(prescription) {
                         HStack(spacing: 4) {
                             Text(target)
                                 .font(.subheadline.weight(.semibold))
@@ -55,7 +56,7 @@ struct ProgressionTargetView: View {
                     .fixedSize(horizontal: false, vertical: true)
 
                 if let previous = prescription.previous, let weight = previous.weightLbs {
-                    Text("Last: \(Int(weight)) lb × \(previous.reps ?? 0)\(previous.rpe.map { " @ RPE \(Int($0))" } ?? "") on \(previous.date)")
+                    Text("Last: \(loadLabel(weight)) × \(previous.reps ?? 0)\(previous.rpe.map { " @ RPE \(Int($0))" } ?? "") on \(previous.date)")
                         .font(.caption2)
                         .foregroundStyle(.tertiary)
                 }
@@ -73,8 +74,18 @@ struct ProgressionTargetView: View {
         !(prescription.action == .hold && prescription.targetWeightLbs == nil)
     }
 
+    private func loadLabel(_ pounds: Double) -> String {
+        "\(PlateLoading.label(massUnit.fromPounds(pounds))) \(massUnit.label)"
+    }
+
+    /// The prescription's display string is stored in pounds. Show the lifter's unit instead.
+    private func targetLine(_ prescription: Progression.SetPrescription) -> String? {
+        guard let pounds = prescription.targetWeightLbs else { return prescription.targetDisplay }
+        return "\(loadLabel(pounds)) × \(prescription.targetReps)"
+    }
+
     private func accessibilityText(_ prescription: Progression.SetPrescription) -> String {
-        let target = prescription.targetDisplay.map { "Target \($0) for \(prescription.targetSets) sets. " } ?? ""
+        let target = targetLine(prescription).map { "Target \($0) for \(prescription.targetSets) sets. " } ?? ""
         return "\(prescription.action.displayLabel). \(target)\(prescription.rationale)"
     }
 }

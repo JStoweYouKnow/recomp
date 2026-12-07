@@ -240,7 +240,11 @@ struct RootView: View {
             coordinator.navigate(to: .meals)
         }
         .onReceive(NotificationCenter.default.publisher(for: .recompNavigateToWorkouts)) { _ in
+            coordinator.openTodaysWorkout = true
             coordinator.navigate(to: .workouts)
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .recompOpenCoach)) { _ in
+            coordinator.openCoach = true
         }
         .onReceive(NotificationCenter.default.publisher(for: .recompNavigateToDashboard)) { _ in
             coordinator.navigate(to: .dashboard)
@@ -249,6 +253,7 @@ struct RootView: View {
             handleIncomingURL(url)
         }
         .onReceive(NotificationCenter.default.publisher(for: .recompSaveRecipeURL)) { _ in
+            coordinator.openSavedRecipes = true
             coordinator.navigate(to: .meals)
         }
     }
@@ -461,6 +466,7 @@ struct StoreDegradedBanner: View {
 /// fought the rest-timer banner for the same corner mid-workout. As a toolbar item it
 /// stays reachable on every screen without ever covering content.
 struct CoachToolbarButton: View {
+    @Environment(AppCoordinator.self) private var coordinator
     @AppStorage("aiCoachConsentGiven") private var consentGiven = false
     @AppStorage("aiCoachConsentDeclined") private var consentDeclined = false
     @State private var showChat = false
@@ -475,11 +481,13 @@ struct CoachToolbarButton: View {
             }
         } label: {
             Image(systemName: "bubble.left.and.text.bubble.right.fill")
-                .foregroundStyle(Color.appAccent)
+                .foregroundStyle(Color.appAccentText)
                 .frame(minWidth: 44, minHeight: 44)
                 .contentShape(Rectangle())
         }
         .accessibilityLabel("Ask the coach")
+        .onAppear(perform: openCoachIfRequested)
+        .onChange(of: coordinator.openCoach) { _, _ in openCoachIfRequested() }
         .sheet(isPresented: $showChat) {
             CoachChatView()
         }
@@ -497,6 +505,16 @@ struct CoachToolbarButton: View {
                 }
             )
             .interactiveDismissDisabled()
+        }
+    }
+
+    private func openCoachIfRequested() {
+        guard coordinator.openCoach else { return }
+        coordinator.openCoach = false
+        if consentGiven {
+            showChat = true
+        } else {
+            showConsent = true
         }
     }
 }

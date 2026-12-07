@@ -221,7 +221,7 @@ final class CoachCheckInViewModel {
         loading = true
         defer { loading = false }
         let todayKey = DateHelpers.todayString()
-        let targets = planService.todaysTargets(context: context)
+        let targets = planService.personalTargets(for: .now, plan: planService.currentPlan(context: context)) ?? .zero
         let todayMealCount = mealService.mealsForDate(todayKey, context: context).count
         let bioSnap: CoachBiofeedbackSnapshot? = latestTodayBio(biofeedbackEntries, todayKey: todayKey).map {
             CoachBiofeedbackSnapshot(

@@ -68,7 +68,8 @@ public struct TodayWidgetSnapshot: Codable, Equatable, Sendable {
     // MARK: - Derived
 
     public var caloriesRemaining: Int { max(caloriesTarget - caloriesConsumed, 0) }
-    public var isOverBudget: Bool { caloriesConsumed > caloriesTarget }
+    /// A missing plan publishes a zero target. Logged food is not "over" that placeholder.
+    public var isOverBudget: Bool { caloriesTarget > 0 && caloriesConsumed > caloriesTarget }
     public var caloriesOver: Int { max(caloriesConsumed - caloriesTarget, 0) }
 
     /// 0…1, clamped — safe to hand straight to a `Gauge` or trim.
@@ -135,8 +136,9 @@ public enum TodayWidgetSnapshotPublisher {
         let planService = PlanService()
 
         let consumed = mealService.todaysMacros(context: context)
-        let targets = planService.todaysTargets(context: context)
-        let activityAdj = mealService.todaysActivityCalorieAdjustment(context: context)
+        let personal = planService.personalTargets(for: .now, plan: planService.currentPlan(context: context))
+        let targets = personal ?? .zero
+        let activityAdj = personal == nil ? 0 : mealService.todaysActivityCalorieAdjustment(context: context)
 
         var dayLabel: String?
         var focus: String?

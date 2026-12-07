@@ -16,6 +16,7 @@ struct DashboardView: View {
     /// Secondary dashboard cards/widgets mount after the first frame so cold launch
     /// does not register a dozen SwiftData @Query observers before sync runs.
     @State private var secondaryDashboardReady = false
+    @State private var showTrackers = false
     @State private var activeMacroDetail: MacroDetail?
     @State private var generatingStatusIndex = 0
     private let generatingStatusMessages = [
@@ -36,6 +37,11 @@ struct DashboardView: View {
     /// Observed rather than fetched per render — the activity adjustment used to run a
     /// SwiftData fetch inside `body`.
     @Query private var activityLog: [ActivityLogEntry]
+
+    @Query(sort: \FastingSession.startTime, order: .reverse)
+    private var fastingSessions: [FastingSession]
+
+    private var hasActiveFast: Bool { fastingSessions.contains { $0.endTime == nil } }
 
     private var hasPlan: Bool { !plans.isEmpty }
 
@@ -72,6 +78,7 @@ struct DashboardView: View {
 
                     // Hero: the two things the user opened the app to see.
                     calorieBudgetSection
+                    todayActions
                     todaysPlanSection
 
                     if secondaryDashboardReady {
@@ -79,12 +86,37 @@ struct DashboardView: View {
                         TrainingBlockCard()
                             .padding(.horizontal)
 
+                        if hasActiveFast {
+                            FastingWidget()
+                                .padding(.horizontal)
+                        }
+
+                        DisclosureGroup(isExpanded: $showTrackers) {
+                            widgetGrid
+                                .padding(.top, 8)
+                        } label: {
+                            Text("More trackers")
+                                .font(.subheadline.weight(.semibold))
+                        }
+                        .padding(.horizontal)
+                        .onAppear {
+                            if coordinator.expandTrackers {
+                                showTrackers = true
+                                coordinator.expandTrackers = false
+                            }
+                        }
+                        .onChange(of: coordinator.expandTrackers) { _, expand in
+                            if expand {
+                                showTrackers = true
+                                coordinator.expandTrackers = false
+                            }
+                        }
+
                         MetabolicModelDashboardCard()
                         DietPhaseDashboardCard()
                             .padding(.horizontal)
                         CoachCheckInDashboardCard()
                             .padding(.horizontal)
-                        widgetGrid
                     }
                 }
                 .padding(.vertical)
@@ -266,25 +298,91 @@ struct DashboardView: View {
     private var calorieBudgetSection: some View {
         VStack(spacing: 12) {
             let consumed = todaysMeals.reduce(Macros.zero) { $0.adding($1.macros) }
-            let targets = planService.todaysTargets(plan: currentPlan)
-            let activityAdj = todaysActivityAdjustment
-            let adjustedCalorieTarget = targets.calories + activityAdj
+            let targets = planService.personalTargets(for: .now, plan: currentPlan)
+            let activityAdj = targets == nil ? 0 : todaysActivityAdjustment
+            let adjustedCalorieTarget = (targets?.calories ?? 0) + activityAdj
 
             CalorieBudgetCard(
                 consumed: consumed.calories,
                 target: adjustedCalorieTarget,
-                baseCalories: targets.calories,
-                activityAdjustment: activityAdj
+                baseCalories: targets?.calories,
+                activityAdjustment: activityAdj,
+                hasPersonalTarget: targets != nil
             )
-            MacroPillsView(consumed: consumed, target: targets, activeMacro: $activeMacroDetail)
+            MacroPillsView(
+                consumed: consumed,
+                target: targets ?? .zero,
+                showsTargets: targets != nil,
+                activeMacro: $activeMacroDetail
+            )
+            if targets != nil {
+                Button("Edit targets") {
+                    coordinator.navigate(to: .adjust)
+                }
+                .font(.subheadline.weight(.semibold))
+                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+            }
         }
         .padding(.horizontal)
+    }
+
+    private var todayActions: some View {
+        VStack(alignment: .leading, spacing: 8) {
+        HStack(spacing: 12) {
+            Button {
+                coordinator.openAddMeal = true
+                coordinator.navigate(to: .meals)
+            } label: {
+                Label("Log meal", systemImage: "plus")
+                    .font(.subheadline.weight(.semibold))
+                    .frame(maxWidth: .infinity, minHeight: 44)
+            }
+            .buttonStyle(.borderedProminent)
+            .tint(Color.appAccent)
+
+            if planService.todaysWorkout(plan: currentPlan) != nil {
+                Button {
+                    NotificationCenter.default.post(name: .recompNavigateToWorkouts, object: nil)
+                } label: {
+                    Label("Start workout", systemImage: "dumbbell.fill")
+                        .font(.subheadline.weight(.semibold))
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                }
+                .buttonStyle(.bordered)
+                .tint(Color.appAccent)
+            }
+        }
+        if planService.todaysWorkout(plan: currentPlan) == nil, let next = nextTrainingLabel {
+            Text("Rest day. Next up: \(next).")
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        }
+        .padding(.horizontal)
+    }
+
+    /// The next scheduled training day, skipping rest and recovery rows.
+    private var nextTrainingLabel: String? {
+        guard let plan = currentPlan else { return nil }
+        let calendar = Calendar.current
+        for offset in 1...6 {
+            guard let date = calendar.date(byAdding: .day, value: offset, to: .now),
+                  let index = WorkoutProgramSchedule.planIndex(for: plan, date: date)
+            else { continue }
+            let day = plan.workoutPlan.weeklyPlan[index]
+            let focus = day.focus.lowercased()
+            if focus.contains("rest") || focus.contains("recovery") || day.exerciseSlotCount == 0 { continue }
+            return "\(DateHelpers.dayOfWeekShort(date)) \(day.day)"
+        }
+        return nil
     }
 
     private var todaysPlanSection: some View {
         Group {
             if let workout = planService.todaysWorkout(plan: currentPlan) {
                 Button {
+                    coordinator.openTodaysWorkout = true
                     coordinator.navigate(to: .workouts)
                 } label: {
                     HStack(spacing: 14) {
@@ -300,7 +398,7 @@ struct DashboardView: View {
                         VStack(alignment: .leading, spacing: 3) {
                             Text("TODAY'S WORKOUT")
                                 .font(.system(size: 10, weight: .semibold))
-                                .foregroundStyle(Color.appAccent)
+                                .foregroundStyle(Color.appAccentText)
                                 .tracking(1)
                             Text(workout.day)
                                 .font(.headline)
@@ -313,7 +411,7 @@ struct DashboardView: View {
                         VStack(alignment: .trailing, spacing: 2) {
                             Text("\(workout.exerciseSlotCount)")
                                 .font(.system(.title2, design: .rounded, weight: .black))
-                                .foregroundStyle(Color.appAccent)
+                                .foregroundStyle(Color.appAccentText)
                             Text("exercises")
                                 .font(.caption2)
                                 .foregroundStyle(.secondary)
@@ -335,14 +433,20 @@ struct DashboardView: View {
         .padding(.horizontal)
     }
 
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
     private var widgetGrid: some View {
-        LazyVGrid(columns: [.init(.flexible(), alignment: .top), .init(.flexible(), alignment: .top)], spacing: 12) {
+        let columns = dynamicTypeSize.isAccessibilitySize
+            ? [GridItem(.flexible(), alignment: .top)]
+            : [GridItem(.flexible(), alignment: .top), GridItem(.flexible(), alignment: .top)]
+        return LazyVGrid(columns: columns, spacing: 12) {
             HydrationWidget()
-            FastingWidget()
+            if !hasActiveFast {
+                FastingWidget()
+            }
             BiofeedbackCard()
             DailyQuestsCard()
         }
-        .padding(.horizontal)
     }
 
     private var greetingText: String {
@@ -482,6 +586,7 @@ struct CalorieBudgetCard: View {
     /// Plan base calories before activity delta; used for the footnote when `activityAdjustment != 0`.
     var baseCalories: Int? = nil
     var activityAdjustment: Int = 0
+    var hasPersonalTarget: Bool = true
 
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -493,54 +598,79 @@ struct CalorieBudgetCard: View {
 
     var body: some View {
         VStack(spacing: 10) {
-            Group {
-                if dynamicTypeSize.isAccessibilitySize {
-                    VStack(alignment: .leading, spacing: 8) {
-                        remainingBlock
-                        consumedBlock
-                    }
-                } else {
-                    HStack(alignment: .firstTextBaseline) {
-                        remainingBlock
-                        Spacer()
-                        consumedBlock
-                    }
+            if hasPersonalTarget {
+                budgetReadout
+            } else {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Eaten today")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                        .textCase(.uppercase)
+                    Text("\(consumed)")
+                        .font(.system(size: 42, weight: .black, design: .rounded))
+                        .monospacedDigit()
+                    Text("Targets appear when your plan is ready.")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
 
-            if let base = baseCalories, activityAdjustment != 0 {
+            if hasPersonalTarget, let base = baseCalories, activityAdjustment != 0 {
                 Text("\(base) base \(activityAdjustment > 0 ? "+" : "")\(activityAdjustment) activity")
                     .font(.caption2)
                     .foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
 
-            GeometryReader { geo in
-                ZStack(alignment: .leading) {
-                    RoundedRectangle(cornerRadius: 8)
-                        .fill(.gray.opacity(0.12))
+            if hasPersonalTarget {
+                GeometryReader { geo in
+                    ZStack(alignment: .leading) {
+                        RoundedRectangle(cornerRadius: 8)
+                            .fill(.gray.opacity(0.12))
 
-                    RoundedRectangle(cornerRadius: 8)
-                        .fill(progress > 0.9 ? LinearGradient.appWarningGradient : LinearGradient.appAccentGradient)
-                        .frame(width: geo.size.width * progress)
-                        .animation(reduceMotion ? nil : .spring(duration: 0.5), value: progress)
+                        RoundedRectangle(cornerRadius: 8)
+                            .fill(progress > 0.9 ? LinearGradient.appWarningGradient : LinearGradient.appAccentGradient)
+                            .frame(width: geo.size.width * progress)
+                            .animation(reduceMotion ? nil : .spring(duration: 0.5), value: progress)
+                    }
                 }
+                .frame(height: 16)
+                .accessibilityHidden(true)
             }
-            .frame(height: 16)
-            .accessibilityHidden(true)
         }
         .padding(16)
         .cardSurface(
             cornerRadius: 20,
-            borderColor: (isOver ? Color.appError : Color.appAccent).opacity(0.15)
+            borderColor: (hasPersonalTarget && isOver ? Color.appError : Color.appAccent).opacity(0.15)
         )
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Calorie budget")
+        .accessibilityLabel(hasPersonalTarget ? "Calorie budget" : "Calories eaten today")
         .accessibilityValue(
-            isOver
-            ? "Over budget by \(consumed - target) calories. \(consumed) of \(target) consumed."
-            : "\(remaining) calories remaining. \(consumed) of \(target) consumed, \(pctConsumed) percent."
+            hasPersonalTarget
+            ? (isOver
+               ? "Over budget by \(consumed - target) calories. \(consumed) of \(target) consumed."
+               : "\(remaining) calories remaining. \(consumed) of \(target) consumed, \(pctConsumed) percent.")
+            : "\(consumed) calories eaten. No personal target yet."
         )
+    }
+
+    private var budgetReadout: some View {
+        Group {
+            if dynamicTypeSize.isAccessibilitySize {
+                VStack(alignment: .leading, spacing: 8) {
+                    remainingBlock
+                    consumedBlock
+                }
+            } else {
+                HStack(alignment: .firstTextBaseline) {
+                    remainingBlock
+                    Spacer()
+                    consumedBlock
+                }
+            }
+        }
     }
 
     private var remainingBlock: some View {
